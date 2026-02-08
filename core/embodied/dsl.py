@@ -8,9 +8,9 @@ from typing import Iterable
 import torch
 
 try:
-    from envs.code_env.actions import parse_action
+    from envs.code_env.actions import validate_action_text
 except Exception:  # pragma: no cover
-    parse_action = None  # type: ignore[assignment]
+    validate_action_text = None  # type: ignore[assignment]
 
 
 class ConstrainedActionDecoder:
@@ -67,13 +67,9 @@ class ConstrainedActionDecoder:
         return "RUN_TESTS()"
 
     def validate(self, action_text: str) -> bool:
-        if parse_action is None:
+        if validate_action_text is None:
             return bool(action_text.strip())
-        try:
-            parse_action(action_text)
-            return True
-        except Exception:
-            return False
+        return bool(validate_action_text(action_text))
 
     def validate_batch(self, actions: list[str], device: torch.device) -> torch.Tensor:
         flags = [self.validate(item) for item in actions]

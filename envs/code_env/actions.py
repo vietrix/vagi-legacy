@@ -82,6 +82,15 @@ Action = Union[
 ]
 
 
+def validate_action_text(text: str) -> bool:
+    """Return True if text is a syntactically valid DSL action."""
+    try:
+        _ = parse_action(text)
+    except Exception:
+        return False
+    return True
+
+
 def serialize_action(action: Action) -> str:
     if isinstance(action, RunTestsAction):
         return "RUN_TESTS()"

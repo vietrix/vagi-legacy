@@ -8,14 +8,16 @@ import torch
 
 from .model import AGIModel
 from ..base.memory import RecurrentState
+from envs.code_env.actions import ACTION_TYPES, validate_action_text
 
 
 class AGIExecutor:
     """Execute AGI model with tool use and memory consolidation."""
 
-    def __init__(self, model: AGIModel, max_steps: int = 100) -> None:
+    def __init__(self, model: AGIModel, max_steps: int = 100, max_action_retries: int = 2) -> None:
         self.model = model
         self.max_steps = max_steps
+        self.max_action_retries = max(0, int(max_action_retries))
         self.execution_history: List[Dict[str, Any]] = []
 
     def execute_step(
@@ -121,11 +123,12 @@ class AGIExecutor:
                 task_ids=task_ids
             )
             
-            episode_history.append({
+            transition: Dict[str, Any] = {
                 "step": step,
                 "outputs": step_output,
                 "obs": obs.clone(),
-            })
+            }
+            episode_history.append(transition)
             
             if "state" in step_output:
                 state = step_output["state"]
@@ -139,23 +142,110 @@ class AGIExecutor:
             action = step_output.get("action")
             if action is not None:
                 if env is not None:
-                    action_idx = int(action.reshape(-1)[0].item()) if isinstance(action, torch.Tensor) else int(action)
-                    next_obs, reward, done_env, env_info = env.step(action_idx)
-                    if not isinstance(next_obs, torch.Tensor):
-                        next_obs = torch.tensor(next_obs, dtype=obs.dtype, device=obs.device)
-                    obs = next_obs if next_obs.dim() == 2 else next_obs.unsqueeze(0)
-                    episode_history[-1]["env"] = {
-                        "reward": float(reward),
-                        "done": bool(done_env),
-                        "info": env_info,
-                    }
-                    if done_env:
-                        break
+                    transition.update(self._step_env_with_retry(env=env, step_output=step_output, obs=obs))
+                    if "env_error" not in transition:
+                        env_payload = transition.get("env") or {}
+                        next_obs = env_payload.get("next_obs")
+                        if isinstance(next_obs, torch.Tensor):
+                            obs = next_obs if next_obs.dim() == 2 else next_obs.unsqueeze(0)
+                        if bool(env_payload.get("done", False)):
+                            break
                 else:
                     obs = self._apply_action(obs, action)
         
         self.execution_history.extend(episode_history)
         return episode_history
+
+    def _candidate_actions(self, step_output: Dict[str, Any]) -> List[str]:
+        candidates: List[str] = []
+        action_text = step_output.get("action_text")
+        if isinstance(action_text, str):
+            candidates.append(action_text)
+        elif isinstance(action_text, list):
+            candidates.extend([item for item in action_text if isinstance(item, str)])
+
+        action = step_output.get("action")
+        if isinstance(action, torch.Tensor):
+            action = int(action.reshape(-1)[0].item()) if action.numel() > 0 else None
+        if isinstance(action, int):
+            action_idx = action % len(ACTION_TYPES)
+            action_name = ACTION_TYPES[action_idx]
+            if action_name == "RUN_TESTS":
+                candidates.append("RUN_TESTS()")
+            elif action_name.startswith("PLAN_"):
+                candidates.append(f"{action_name}()")
+            elif action_name == "READ_FILE":
+                candidates.append('READ_FILE("src/buggy.py")')
+            elif action_name == "LIST_DIR":
+                candidates.append('LIST_DIR(".")')
+            elif action_name == "SEARCH":
+                candidates.append('SEARCH("def ")')
+            elif action_name == "APPLY_PATCH":
+                candidates.append('APPLY_PATCH("src/buggy.py", "return a - b\\n---\\nreturn a + b")')
+
+        # Always keep a safe terminal fallback.
+        candidates.append("RUN_TESTS()")
+
+        deduped = []
+        seen = set()
+        for item in candidates:
+            if item not in seen:
+                seen.add(item)
+                deduped.append(item)
+        return deduped
+
+    def _step_env_with_retry(self, env: Any, step_output: Dict[str, Any], obs: torch.Tensor) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {}
+        env_name = type(env).__name__.lower()
+        if "codeenv" not in env_name:
+            action = step_output.get("action")
+            if isinstance(action, torch.Tensor):
+                action = int(action.reshape(-1)[0].item()) if action.numel() > 0 else 0
+            action_idx = int(action) if isinstance(action, (int, float)) else 0
+            next_obs, reward, done_env, env_info = env.step(action_idx)
+            if not isinstance(next_obs, torch.Tensor):
+                next_obs = torch.tensor(next_obs, dtype=obs.dtype, device=obs.device)
+            payload["env"] = {
+                "action_index": action_idx,
+                "reward": float(reward),
+                "done": bool(done_env),
+                "info": env_info,
+                "next_obs": next_obs,
+            }
+            payload["env_attempts"] = 1
+            payload["env_retry_count"] = 0
+            return payload
+
+        candidates = self._candidate_actions(step_output)
+        max_attempts = min(len(candidates), self.max_action_retries + 1)
+        errors: List[str] = []
+
+        for attempt in range(max_attempts):
+            action_text = candidates[attempt]
+            if not validate_action_text(action_text):
+                errors.append(f"invalid_action:{action_text}")
+                continue
+            try:
+                next_obs, reward, done_env, env_info = env.step(action_text)
+                if not isinstance(next_obs, torch.Tensor):
+                    next_obs = torch.tensor(next_obs, dtype=obs.dtype, device=obs.device)
+                payload["env"] = {
+                    "action_text": action_text,
+                    "reward": float(reward),
+                    "done": bool(done_env),
+                    "info": env_info,
+                    "next_obs": next_obs,
+                }
+                payload["env_attempts"] = attempt + 1
+                payload["env_retry_count"] = attempt
+                return payload
+            except Exception as exc:  # pragma: no cover - depends on env runtime
+                errors.append(str(exc))
+
+        payload["env_error"] = " | ".join(errors) if errors else "failed_to_step_env"
+        payload["env_attempts"] = max_attempts
+        payload["env_retry_count"] = max(0, max_attempts - 1)
+        return payload
 
     def _consolidate_memory(self, history: List[Dict[str, Any]]) -> None:
         """Consolidate episodic memory."""

@@ -5,6 +5,7 @@ from envs.code_env.actions import (
     PlanVerifyAction,
     parse_action,
     serialize_action,
+    validate_action_text,
 )
 
 
@@ -19,3 +20,9 @@ def test_plan_actions_roundtrip() -> None:
         text = serialize_action(action)
         parsed = parse_action(text)
         assert type(parsed) is type(action)
+
+
+def test_validate_action_text() -> None:
+    assert validate_action_text('READ_FILE("src/buggy.py")') is True
+    assert validate_action_text("RUN_TESTS()") is True
+    assert validate_action_text("BAD_ACTION()") is False
