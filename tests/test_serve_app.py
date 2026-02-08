@@ -11,6 +11,7 @@ def test_create_app_routes() -> None:
     assert isinstance(app, FastAPI)
     assert hasattr(app.state, "adapter")
     assert hasattr(app.state, "store")
+    assert hasattr(app.state, "audit_store")
     assert hasattr(app.state, "model_id")
     assert hasattr(app.state, "risk_mode")
     assert hasattr(app.state, "max_consecutive_env_errors")
@@ -23,5 +24,7 @@ def test_create_app_routes() -> None:
         "/v1/core/plan",
         "/v1/states/reset",
         "/v1/states/delete",
+        "/v1/runtime/audit",
+        "/v1/runtime/audit/clear",
     ]:
         assert path in paths

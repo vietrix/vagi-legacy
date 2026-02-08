@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from time import time
+
 from fastapi import APIRouter, Request
+import torch
 
 from serve.runtime.errors import error_response
 from serve.schemas.core import (
@@ -46,6 +49,19 @@ async def step_core(request: Request):
             action_mask=action_mask,
         )
         store.set(state_id, outputs["state"])
+        audit_store = request.app.state.audit_store
+        action_type = outputs.get("action_type")
+        if torch.is_tensor(action_type):
+            action_type = action_type.detach().cpu().tolist()
+        audit_store.append(
+            {
+                "type": "core_step",
+                "stateId": state_id,
+                "timestep": int(outputs["state"].timestep),
+                "actionType": action_type,
+                "ts": time(),
+            }
+        )
 
         response = outputs_to_payload(outputs)
         response.update({"stateId": state_id, "timestep": int(outputs["state"].timestep)})

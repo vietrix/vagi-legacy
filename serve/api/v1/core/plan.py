@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from time import time
+
 from fastapi import APIRouter, Request
+import torch
 
 from serve.runtime.errors import error_response
 from serve.schemas.core import (
@@ -98,6 +101,24 @@ async def plan_core(request: Request):
             ood_trace_threshold=float(ood_trace) if ood_trace is not None else None,
             ood_policy=str(ood_policy) if ood_policy is not None else None,
             strategy=strategy,
+        )
+        audit_store = request.app.state.audit_store
+        action = outputs.get("action")
+        if torch.is_tensor(action):
+            action = action.detach().cpu().tolist()
+        budget = outputs.get("budget")
+        audit_store.append(
+            {
+                "type": "core_plan",
+                "stateId": state_id,
+                "riskMode": risk_mode,
+                "strategy": outputs.get("strategy"),
+                "earlyStop": bool(outputs.get("early_stop", False)),
+                "stopReason": outputs.get("stopReason"),
+                "action": action,
+                "budgetMode": None if budget is None else budget.get("mode"),
+                "ts": time(),
+            }
         )
 
         response = {

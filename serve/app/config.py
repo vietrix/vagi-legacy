@@ -32,6 +32,7 @@ class ServeConfig:
     action_arg_length: int = 64
     risk_mode: str = "standard"
     max_consecutive_env_errors: int = 3
+    audit_max_records: int = 5000
 
     def build_model_config(self) -> EmbodiedConfig:
         head_dim = max(1, self.hidden_size // max(1, self.n_heads))
@@ -103,4 +104,5 @@ def load_config() -> ServeConfig:
         action_arg_length=int(os.getenv("VAGI_ACTION_ARG_LENGTH", "64")),
         risk_mode=risk_mode,
         max_consecutive_env_errors=int(os.getenv("VAGI_MAX_CONSECUTIVE_ENV_ERRORS", "3")),
+        audit_max_records=int(os.getenv("VAGI_AUDIT_MAX_RECORDS", "5000")),
     )
