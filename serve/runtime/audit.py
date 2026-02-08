@@ -36,6 +36,8 @@ class RuntimeAuditStore:
         event_type: Optional[str] = None,
         state_id: Optional[str] = None,
         risk_mode: Optional[str] = None,
+        since: Optional[float] = None,
+        until: Optional[float] = None,
     ) -> List[AuditRecord]:
         with self._lock:
             records = list(self._records)
@@ -45,6 +47,10 @@ class RuntimeAuditStore:
             records = [item for item in records if str(item.event.get("stateId")) == state_id]
         if risk_mode:
             records = [item for item in records if str(item.event.get("riskMode")) == risk_mode]
+        if since is not None:
+            records = [item for item in records if float(item.timestamp) >= float(since)]
+        if until is not None:
+            records = [item for item in records if float(item.timestamp) <= float(until)]
         return records
 
     def list(
@@ -54,11 +60,15 @@ class RuntimeAuditStore:
         event_type: Optional[str] = None,
         state_id: Optional[str] = None,
         risk_mode: Optional[str] = None,
+        since: Optional[float] = None,
+        until: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         records = self._filtered_records(
             event_type=event_type,
             state_id=state_id,
             risk_mode=risk_mode,
+            since=since,
+            until=until,
         )
         if limit is not None and limit > 0:
             records = records[-int(limit):]
@@ -90,11 +100,15 @@ class RuntimeAuditStore:
         event_type: Optional[str] = None,
         state_id: Optional[str] = None,
         risk_mode: Optional[str] = None,
+        since: Optional[float] = None,
+        until: Optional[float] = None,
     ) -> Tuple[List[Dict[str, Any]], Optional[str], int]:
         records = self._filtered_records(
             event_type=event_type,
             state_id=state_id,
             risk_mode=risk_mode,
+            since=since,
+            until=until,
         )
         total = len(records)
         norm_order = self._normalize_order(order)
@@ -118,12 +132,16 @@ class RuntimeAuditStore:
         event_type: Optional[str] = None,
         state_id: Optional[str] = None,
         risk_mode: Optional[str] = None,
+        since: Optional[float] = None,
+        until: Optional[float] = None,
     ) -> List[str]:
         events = self.list(
             limit=limit,
             event_type=event_type,
             state_id=state_id,
             risk_mode=risk_mode,
+            since=since,
+            until=until,
         )
         return self._format_replay_lines(events)
 
@@ -155,6 +173,8 @@ class RuntimeAuditStore:
         event_type: Optional[str] = None,
         state_id: Optional[str] = None,
         risk_mode: Optional[str] = None,
+        since: Optional[float] = None,
+        until: Optional[float] = None,
     ) -> Tuple[List[str], Optional[str], int]:
         events, next_cursor, total = self.paginate(
             limit=limit,
@@ -163,6 +183,8 @@ class RuntimeAuditStore:
             event_type=event_type,
             state_id=state_id,
             risk_mode=risk_mode,
+            since=since,
+            until=until,
         )
         return self._format_replay_lines(events), next_cursor, total
 

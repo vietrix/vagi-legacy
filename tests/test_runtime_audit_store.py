@@ -63,3 +63,19 @@ def test_runtime_audit_store_cursor_pagination_order() -> None:
     assert len(replay_page) == 2
     assert replay_page[0].startswith("core_step state=s4")
     assert replay_next == "2"
+
+
+def test_runtime_audit_store_time_window_filters() -> None:
+    store = RuntimeAuditStore(max_records=10)
+    store.append({"type": "core_step", "stateId": "s1", "riskMode": "safe"})
+    first_ts = store.list(limit=1)[0]["timestamp"]
+    store.append({"type": "core_plan", "stateId": "s2", "riskMode": "safe"})
+    second_ts = store.list(limit=1)[0]["timestamp"]
+    store.append({"type": "core_step", "stateId": "s3", "riskMode": "research"})
+
+    window_a = store.list(since=first_ts, until=second_ts)
+    assert len(window_a) >= 2
+    only_recent = store.list(since=second_ts)
+    assert len(only_recent) >= 2
+    replay_recent = store.replay_lines(since=second_ts)
+    assert len(replay_recent) >= 2

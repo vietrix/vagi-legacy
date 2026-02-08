@@ -18,6 +18,8 @@ async def get_runtime_audit(
     type: str | None = None,
     stateId: str | None = None,
     riskMode: str | None = None,
+    since: float | None = None,
+    until: float | None = None,
 ):
     try:
         store = request.app.state.audit_store
@@ -30,6 +32,8 @@ async def get_runtime_audit(
             event_type=type,
             state_id=stateId,
             risk_mode=riskMode,
+            since=since,
+            until=until,
         )
         return {
             "object": "list",
