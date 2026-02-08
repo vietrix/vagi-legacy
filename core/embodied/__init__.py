@@ -4,6 +4,7 @@ from .config import EmbodiedConfig, PlannerConfig, TrainingConfig
 from .state import EmbodiedState
 from .types import ActionBatch, TransitionBatch
 from .model import EmbodiedModel
+from .training import EmbodiedTrainer, make_synthetic_transition_batch
 
 __all__ = [
     "EmbodiedConfig",
@@ -13,5 +14,7 @@ __all__ = [
     "ActionBatch",
     "TransitionBatch",
     "EmbodiedModel",
+    "EmbodiedTrainer",
+    "make_synthetic_transition_batch",
 ]
 

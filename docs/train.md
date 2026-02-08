@@ -4,6 +4,17 @@ This project provides minimal training, distillation, and evaluation scripts for
 
 ## Scripts
 
+### Embodied v2 offline multi-task smoke pretraining
+```bash
+python scripts/train_embodied.py --steps 1000 --batch-size 8 --seq-len 32 --save checkpoints/embodied_offline.pt
+```
+
+Checkpoint includes:
+- `model_state_dict`
+- `optimizer_state_dict`
+- `global_step`
+- `config`
+
 ### Language model (supervised)
 ```bash
 python -m scripts.train --data data/sample/sample.txt --epochs 1 --batch-size 4 --save-every 10
