@@ -101,8 +101,9 @@ class AGIExecutor:
         initial_obs: torch.Tensor,
         max_steps: Optional[int] = None,
         task_ids: Optional[torch.Tensor] = None,
+        env: Optional[Any] = None,
     ) -> List[Dict[str, Any]]:
-        """Execute full episode with tool use and memory updates."""
+        """Execute full episode with tool use and optional real env transitions."""
         max_steps = max_steps or self.max_steps
         
         state = self.model.init_state(batch_size=1, device=initial_obs.device)
@@ -137,7 +138,21 @@ class AGIExecutor:
             
             action = step_output.get("action")
             if action is not None:
-                obs = self._apply_action(obs, action)
+                if env is not None:
+                    action_idx = int(action.reshape(-1)[0].item()) if isinstance(action, torch.Tensor) else int(action)
+                    next_obs, reward, done_env, env_info = env.step(action_idx)
+                    if not isinstance(next_obs, torch.Tensor):
+                        next_obs = torch.tensor(next_obs, dtype=obs.dtype, device=obs.device)
+                    obs = next_obs if next_obs.dim() == 2 else next_obs.unsqueeze(0)
+                    episode_history[-1]["env"] = {
+                        "reward": float(reward),
+                        "done": bool(done_env),
+                        "info": env_info,
+                    }
+                    if done_env:
+                        break
+                else:
+                    obs = self._apply_action(obs, action)
         
         self.execution_history.extend(episode_history)
         return episode_history
@@ -167,10 +182,11 @@ class AGIExecutor:
                 self.model.hierarchical_memory.episodic_memory.add_episode(sequence_tensor)
 
     def _apply_action(self, obs: torch.Tensor, action: Any) -> torch.Tensor:
-        """Apply action to observation (placeholder)."""
+        """Fallback deterministic transition when no env is provided."""
         if isinstance(action, torch.Tensor):
-            action_delta = torch.randn_like(obs) * 0.1
-            return obs + action_delta
+            action_value = action.float().view(action.shape[0], -1)[:, :1]
+            action_delta = torch.tanh(action_value) * 0.05
+            return obs + action_delta.expand_as(obs)
         return obs
 
     def get_statistics(self) -> Dict[str, Any]:

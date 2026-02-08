@@ -1252,7 +1252,24 @@ class AGIModel(nn.Module):
                     outputs["action_logits"] = uniform_logits  # Uniform distribution
 
         if return_loss and self.cfg.use_language_modeling:
-            losses = outputs.get("losses_breakdown", {})
+            losses = dict(outputs.get("losses_breakdown", {}))
+
+            if labels is not None and "text_logits" in outputs:
+                text_logits = outputs["text_logits"]
+                if isinstance(text_logits, torch.Tensor) and text_logits.dim() == 3 and labels.dim() == 2:
+                    k_prefix = self.core.cfg.obs_tokens if obs is not None else 0
+                    k_suffix = 1 if self.core.cfg.use_special_tokens else 0
+                    seq_end = text_logits.size(1) - k_suffix if k_suffix else text_logits.size(1)
+                    if seq_end > k_prefix:
+                        aligned_logits = text_logits[:, k_prefix:seq_end, :]
+                        common_len = min(aligned_logits.size(1), labels.size(1))
+                        if common_len > 1:
+                            aligned_logits = aligned_logits[:, :common_len, :]
+                            aligned_labels = labels[:, :common_len]
+                            losses["language"] = F.cross_entropy(
+                                aligned_logits[:, :-1, :].contiguous().view(-1, aligned_logits.size(-1)),
+                                aligned_labels[:, 1:].contiguous().view(-1),
+                            )
 
             if hasattr(self, "masked_lm") and labels is not None:
                 # Align hidden and labels sequence lengths
@@ -1304,11 +1321,13 @@ class AGIModel(nn.Module):
             if "intrinsic_rewards" in outputs and targets is not None:
                 from ..training.losses import intrinsic_reward_loss
                 if "actual_rewards" in targets:
+                    next_state = outputs.get("world_pred", hidden_pooled)
+                    if isinstance(next_state, torch.Tensor) and next_state.dim() == 3:
+                        next_state = next_state[:, 0, :]
                     intrinsic_loss = intrinsic_reward_loss(
-                        predicted_rewards=outputs["intrinsic_rewards"],
-                        actual_rewards=targets["actual_rewards"],
-                        states=obs if obs is not None else hidden_pooled,
-                        next_states=outputs.get("world_pred", hidden_pooled)
+                        intrinsic_rewards=outputs["intrinsic_rewards"],
+                        state=obs if obs is not None else hidden_pooled,
+                        next_state=next_state,
                     )
                     losses["intrinsic_motivation"] = intrinsic_loss * 0.1
 
@@ -1317,11 +1336,15 @@ class AGIModel(nn.Module):
                 from ..training.losses import meta_cognition_loss
                 metacog = outputs["metacognition"]
                 if isinstance(metacog, dict) and "actual_success" in targets:
-                    predicted_conf = metacog.get("mean_confidence", 0.5)
+                    actual_perf = targets["actual_success"]
+                    if not isinstance(actual_perf, torch.Tensor):
+                        actual_perf = torch.tensor(actual_perf, device=device, dtype=torch.float32)
+                    actual_perf = actual_perf.to(device=device, dtype=torch.float32)
+                    if actual_perf.dim() == 1:
+                        actual_perf = actual_perf.unsqueeze(-1)
                     metacog_loss = meta_cognition_loss(
-                        predicted_confidence=torch.tensor([predicted_conf], device=device),
-                        actual_success=targets["actual_success"],
-                        task_embedding=hidden_pooled.mean(dim=0, keepdim=True)
+                        metacog_output=metacog,
+                        actual_performance=actual_perf,
                     )
                     losses["metacognition"] = metacog_loss * 0.1
 
@@ -1363,6 +1386,9 @@ class AGIModel(nn.Module):
                     total = total + weight * value
 
                 outputs["loss"] = total
+                outputs["losses_breakdown"] = losses
+            else:
+                outputs["loss"] = outputs.get("loss")
                 outputs["losses_breakdown"] = losses
         
         return outputs

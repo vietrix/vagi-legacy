@@ -348,6 +348,8 @@ class CausalTransformerBackbone(nn.Module):
             if cfg.memory_slots > 0
             else None
         )
+        self.memory_read_proj = nn.Linear(cfg.hidden_size, cfg.hidden_size) if cfg.memory_slots > 0 else None
+        self.memory_read_gate = nn.Linear(cfg.hidden_size * 2, cfg.hidden_size) if cfg.memory_slots > 0 else None
         self.blocks = nn.ModuleList([TransformerBlock(cfg) for _ in range(cfg.n_layers)])
 
     def _combine_inputs(
@@ -401,6 +403,23 @@ class CausalTransformerBackbone(nn.Module):
         # Otherwise checkpoint all layers
         return True
 
+    def _inject_memory_context(
+        self,
+        x: torch.Tensor,
+        state: Optional[RecurrentState],
+    ) -> torch.Tensor:
+        if (
+            state is None
+            or self.memory is None
+            or self.memory_read_proj is None
+            or self.memory_read_gate is None
+        ):
+            return x
+        mem_read = state.mem.mean(dim=1, keepdim=True).expand(-1, x.shape[1], -1)
+        gate_input = torch.cat([x, mem_read], dim=-1)
+        gate = torch.sigmoid(self.memory_read_gate(gate_input))
+        return x + gate * self.memory_read_proj(mem_read)
+
     def forward(
         self,
         input_ids: torch.Tensor,
@@ -432,6 +451,7 @@ class CausalTransformerBackbone(nn.Module):
         seq_len = x.shape[1]
         if seq_len > self.pos_embed.num_embeddings:
             raise ValueError("Sequence length exceeds configured max_seq_len + obs_tokens")
+        x = self._inject_memory_context(x, state)
 
         with timer.track("attn") if timer else nullcontext():
             x = self._add_positions(x, start_pos=0)
@@ -480,6 +500,7 @@ class CausalTransformerBackbone(nn.Module):
                     raise ValueError("task_ids must have shape (B,)")
                 task_emb = self.task_embed(task_ids).unsqueeze(1)
                 x = x + task_emb
+            x = self._inject_memory_context(x, state)
 
         start_pos = self._kv_len(state.kv)
         with timer.track("attn") if timer else nullcontext():

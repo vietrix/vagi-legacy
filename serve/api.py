@@ -143,6 +143,7 @@ class ModelManager:
         self.device = None
         self.model_id = "vagi"
         self.is_vagi = False
+        self.is_embodied = False
         self._lock = asyncio.Lock()
 
     async def load_model(self, model_path: Optional[str] = None):
@@ -187,6 +188,7 @@ class ModelManager:
             self.tokenizer.inverse_vocab = {v: k for k, v in self.tokenizer.vocab.items()}
 
         self.is_vagi = True
+        self.is_embodied = hasattr(self.model, "prefill_text") and hasattr(self.model, "step_text")
         self.model_id = "vagi-" + config.hidden_size.__str__()
         print(f"vAGI model loaded: {self.model_id}")
 
@@ -280,6 +282,40 @@ class ModelManager:
         in_thinking = True
 
         with torch.no_grad():
+            if self.is_embodied:
+                x = torch.tensor([generated[-512:]], dtype=torch.long, device=self.device)
+                prefill = self.model.prefill_text(x)
+                logits = prefill.get("lm_logits")
+                state = prefill.get("state")
+                if logits is None or state is None:
+                    return
+
+                for idx in range(max_tokens):
+                    if idx > 0:
+                        step_in = torch.tensor([[generated[-1]]], dtype=torch.long, device=self.device)
+                        step_out = self.model.step_text(step_in, state)
+                        logits = step_out.get("lm_logits")
+                        state = step_out.get("state")
+                        if logits is None or state is None:
+                            break
+
+                    if temperature > 0:
+                        probs = torch.softmax(logits[0, -1] / temperature, dim=-1)
+                        next_tok = torch.multinomial(probs, 1).item()
+                    else:
+                        next_tok = logits[0, -1].argmax().item()
+
+                    if next_tok == 0:
+                        break
+
+                    generated.append(next_tok)
+                    token_text = self.tokenizer.decode([next_tok])
+                    if "</think>" in token_text:
+                        in_thinking = False
+                    yield token_text, in_thinking
+                    await asyncio.sleep(0.01)
+                return
+
             for _ in range(max_tokens):
                 x = torch.tensor([generated[-512:]], dtype=torch.long, device=self.device)
                 out = self.model(input_ids=x, mode='inference')

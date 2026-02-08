@@ -52,7 +52,7 @@ class ToolSelector(nn.Module):
         self.num_tools = num_tools
         
         self.context_encoder = nn.Sequential(
-            nn.Linear(context_size, hidden_size),
+            nn.LazyLinear(hidden_size),
             nn.ReLU(),
             nn.Linear(hidden_size, hidden_size)
         )
@@ -71,6 +71,8 @@ class ToolSelector(nn.Module):
         available_tools: Optional[List[int]] = None
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Select best tool for context."""
+        if context.dim() == 1:
+            context = context.unsqueeze(0)
         encoded_context = self.context_encoder(context)
         
         tool_scores = self.tool_scorer(encoded_context)
@@ -342,12 +344,9 @@ class ToolUseController(nn.Module):
     ) -> Tuple[bool, Optional[int], Optional[torch.Tensor]]:
         """Decide whether to use tool and which one."""
         use_tool_prob = self.should_use_tool(context)
-        
-        # Handle batched input - take first item if batch
-        if use_tool_prob.numel() > 1:
-            use_tool_prob = use_tool_prob[0]
-        
-        should_use = use_tool_prob.item() > threshold
+
+        # For batched contexts, aggregate confidence and keep scalar decision.
+        should_use = bool(use_tool_prob.float().mean().item() > threshold)
         
         if not should_use:
             return False, None, None
@@ -360,5 +359,6 @@ class ToolUseController(nn.Module):
         selected_tool, tool_probs = self.tool_selector(context, available_tools=available_tools)
         
         params, param_presence = self.param_extractor(context)
-        
-        return True, selected_tool.item(), params
+
+        selected_idx = int(selected_tool.reshape(-1)[0].item())
+        return True, selected_idx, params
