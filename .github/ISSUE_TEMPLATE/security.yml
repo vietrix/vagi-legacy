@@ -1,7 +1,7 @@
 name: Security concern
 description: Report a non-sensitive security concern
 title: "[Security]: "
-labels: ["security"]
+labels: ["bug"]
 assignees: []
 body:
   - type: markdown

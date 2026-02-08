@@ -1,7 +1,7 @@
 name: Performance issue
 description: Report a slowdown, regression, or resource bottleneck
 title: "[Performance]: "
-labels: ["performance"]
+labels: ["bug", "python"]
 assignees: []
 body:
   - type: markdown
