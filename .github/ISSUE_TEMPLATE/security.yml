@@ -1,0 +1,61 @@
+name: Security concern
+description: Report a non-sensitive security concern
+title: "[Security]: "
+labels: ["security"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Important: Do not disclose exploitable vulnerability details in public issues.
+        For private reporting, follow `.github/SECURITY.md` or email `zyntherdev7878@gmail.com`.
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety checks
+      options:
+        - label: This report does not contain sensitive exploit details.
+          required: true
+        - label: I reviewed `.github/SECURITY.md` for private reporting guidance.
+          required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: High-level description of the concern.
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Potential impact
+      description: What could happen if this issue is valid?
+    validations:
+      required: true
+
+  - type: textarea
+    id: affected_area
+    attributes:
+      label: Affected component or area
+      description: Files, modules, endpoints, or workflows involved.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction details (optional, high-level only)
+      description: Share non-sensitive steps only.
+    validations:
+      required: false
+
+  - type: textarea
+    id: mitigation
+    attributes:
+      label: Suggested mitigation (optional)
+      description: Any safe, high-level mitigation ideas.
+    validations:
+      required: false

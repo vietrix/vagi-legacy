@@ -1,0 +1,108 @@
+name: Bug report
+description: Report a reproducible problem in vAGI
+title: "[Bug]: "
+labels: ["bug"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please provide enough detail for us to reproduce and triage quickly.
+
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: Pre-checks
+      description: Confirm these steps before submitting.
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I tested on the latest code from the default branch.
+          required: false
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Bug summary
+      description: Clear and concise description of the problem.
+      placeholder: The model crashes during training when ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps or script that reproduces the issue.
+      placeholder: |
+        1. Install dependencies with ...
+        2. Run command ...
+        3. Observe error ...
+      render: bash
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened in practice?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or traceback
+      description: Paste relevant logs, stack traces, or screenshots.
+      render: shell
+    validations:
+      required: false
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 / Ubuntu 22.04 / macOS 14
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.11.8"
+    validations:
+      required: true
+
+  - type: input
+    id: pytorch
+    attributes:
+      label: PyTorch version
+      placeholder: "2.3.1"
+    validations:
+      required: true
+
+  - type: input
+    id: transformers
+    attributes:
+      label: Transformers version (if applicable)
+      placeholder: "4.44.0"
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Add any other details that may help.
+    validations:
+      required: false

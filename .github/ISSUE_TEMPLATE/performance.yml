@@ -1,0 +1,99 @@
+name: Performance issue
+description: Report a slowdown, regression, or resource bottleneck
+title: "[Performance]: "
+labels: ["performance"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Performance reports are most useful when they include reproducible workloads and measurements.
+
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: Pre-checks
+      description: Confirm these steps before submitting.
+      options:
+        - label: I searched existing issues and did not find a duplicate report.
+          required: true
+        - label: I tested with the latest code from the default branch.
+          required: false
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the slowdown or bottleneck.
+    validations:
+      required: true
+
+  - type: textarea
+    id: workload
+    attributes:
+      label: Reproduction workload
+      description: Command, script, input size, and settings used for measurement.
+      render: bash
+    validations:
+      required: true
+
+  - type: textarea
+    id: baseline
+    attributes:
+      label: Baseline vs current metrics
+      description: Include latency, throughput, memory, and regression percentage if possible.
+      placeholder: |
+        | Metric | Baseline | Current |
+        | --- | --- | --- |
+        | Throughput (samples/s) | 120 | 85 |
+        | Peak memory (GB) | 9.2 | 12.7 |
+    validations:
+      required: true
+
+  - type: textarea
+    id: profiling
+    attributes:
+      label: Profiling details
+      description: Flamegraphs, profilers, logs, or suspected hotspots.
+    validations:
+      required: false
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 / Ubuntu 22.04 / macOS 14
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.11.8"
+    validations:
+      required: true
+
+  - type: input
+    id: pytorch
+    attributes:
+      label: PyTorch version
+      placeholder: "2.3.1"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware
+      placeholder: RTX 4090, 64 GB RAM, AMD 7950X
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Any other details relevant for diagnosis.
+    validations:
+      required: false

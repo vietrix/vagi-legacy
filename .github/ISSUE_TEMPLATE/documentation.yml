@@ -1,0 +1,64 @@
+name: Documentation issue
+description: Report missing, outdated, or unclear documentation
+title: "[Docs]: "
+labels: ["documentation"]
+assignees: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve the documentation quality.
+
+  - type: checkboxes
+    id: prechecks
+    attributes:
+      label: Pre-checks
+      description: Confirm these steps before submitting.
+      options:
+        - label: I searched existing issues and docs for duplicates.
+          required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Affected location
+      description: Link or file path where the issue appears.
+      placeholder: README.md, docs/..., https://...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: issue_type
+    attributes:
+      label: What is the documentation problem?
+      options:
+        - Incorrect information
+        - Missing information
+        - Unclear explanation
+        - Broken link or example
+    validations:
+      required: true
+
+  - type: textarea
+    id: current_state
+    attributes:
+      label: Current state
+      description: What is wrong, confusing, or missing?
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggested_change
+    attributes:
+      label: Suggested improvement
+      description: How should the docs be changed?
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Screenshots, examples, or related references.
+    validations:
+      required: false
