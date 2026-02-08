@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import time
+import json
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import torch
@@ -21,13 +23,17 @@ class AGIExecutor:
         max_steps: int = 100,
         max_action_retries: int = 2,
         risk_mode: str = "standard",
+        max_consecutive_env_errors: int = 3,
     ) -> None:
         if risk_mode not in {"safe", "standard", "research"}:
             raise ValueError("risk_mode must be one of: safe, standard, research")
+        if max_consecutive_env_errors <= 0:
+            raise ValueError("max_consecutive_env_errors must be > 0")
         self.model = model
         self.max_steps = max_steps
         self.max_action_retries = max(0, int(max_action_retries))
         self.risk_mode = risk_mode
+        self.max_consecutive_env_errors = int(max_consecutive_env_errors)
         self.execution_history: List[Dict[str, Any]] = []
         self.audit_log: List[Dict[str, Any]] = []
 
@@ -123,6 +129,7 @@ class AGIExecutor:
         obs = initial_obs
         
         episode_history = []
+        consecutive_env_errors = 0
         
         for step in range(max_steps):
             input_ids = torch.zeros(1, 1, dtype=torch.long, device=obs.device)
@@ -156,11 +163,18 @@ class AGIExecutor:
                 if env is not None:
                     transition.update(self._step_env_with_retry(env=env, step_output=step_output, obs=obs))
                     if "env_error" not in transition:
+                        consecutive_env_errors = 0
                         env_payload = transition.get("env") or {}
                         next_obs = env_payload.get("next_obs")
                         if isinstance(next_obs, torch.Tensor):
                             obs = next_obs if next_obs.dim() == 2 else next_obs.unsqueeze(0)
                         if bool(env_payload.get("done", False)):
+                            should_break = True
+                    else:
+                        consecutive_env_errors += 1
+                        if consecutive_env_errors >= self.max_consecutive_env_errors:
+                            transition["circuit_breaker"] = True
+                            transition["stop_reason"] = "max_consecutive_env_errors"
                             should_break = True
                 else:
                     obs = self._apply_action(obs, action)
@@ -354,6 +368,8 @@ class AGIExecutor:
             "done": env_payload.get("done"),
             "guardrail_blocked": bool(guardrail.get("blocked", False)),
             "guardrail_reasons": list(guardrail.get("reasons", [])),
+            "circuit_breaker": bool(transition.get("circuit_breaker", False)),
+            "stop_reason": transition.get("stop_reason"),
         }
         self.audit_log.append(record)
 
@@ -371,9 +387,15 @@ class AGIExecutor:
                 action = str(item.get("action_index"))
             lines.append(
                 f"step={item['step']} action={action} reward={item.get('reward')} "
-                f"done={item.get('done')} blocked={item.get('guardrail_blocked')}"
+                f"done={item.get('done')} blocked={item.get('guardrail_blocked')} "
+                f"breaker={item.get('circuit_breaker')}"
             )
         return lines
+
+    def export_audit_json(self, path: str | Path) -> None:
+        out = Path(path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(self.audit_log, indent=2), encoding="utf-8")
 
     def _consolidate_memory(self, history: List[Dict[str, Any]]) -> None:
         """Consolidate episodic memory."""
@@ -412,12 +434,16 @@ class AGIExecutor:
         total_steps = len(self.execution_history)
         tools_used = sum(1 for entry in self.execution_history if entry.get("outputs", {}).get("tool_executed", False))
         guardrail_blocks = sum(1 for entry in self.audit_log if entry.get("guardrail_blocked"))
+        env_errors = sum(1 for entry in self.audit_log if entry.get("env_error"))
+        circuit_breaker_trips = sum(1 for entry in self.audit_log if entry.get("circuit_breaker"))
         
         return {
             "total_steps": total_steps,
             "tools_used": tools_used,
             "tool_usage_rate": tools_used / max(total_steps, 1),
             "guardrail_blocks": guardrail_blocks,
+            "env_errors": env_errors,
+            "circuit_breaker_trips": circuit_breaker_trips,
         }
     
     def observe_experience(

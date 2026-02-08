@@ -60,6 +60,15 @@ class _DummyCodeEnvRisk:
         return torch.zeros(8), 0.5, True, {"ok": True}
 
 
+class _AlwaysFailCodeEnv:
+    def __init__(self) -> None:
+        self.actions = []
+
+    def step(self, action):
+        self.actions.append(action)
+        raise RuntimeError("env down")
+
+
 class _DummyToyEnv:
     def __init__(self) -> None:
         self.actions = []
@@ -113,3 +122,27 @@ def test_executor_safe_mode_blocks_risky_patch_and_logs_audit() -> None:
     replay = executor.replay_audit(limit=1)
     assert len(replay) == 1
     assert "blocked=True" in replay[0]
+
+
+def test_executor_circuit_breaker_and_audit_export(tmp_path) -> None:
+    model = _DummyModel()
+    env = _AlwaysFailCodeEnv()
+    executor = AGIExecutor(
+        model=model,
+        max_steps=5,
+        max_action_retries=0,
+        max_consecutive_env_errors=2,
+    )
+
+    history = executor.execute_episode(initial_obs=torch.zeros(8), env=env)
+    assert len(history) == 2
+    assert history[-1]["circuit_breaker"] is True
+    assert history[-1]["stop_reason"] == "max_consecutive_env_errors"
+
+    stats = executor.get_statistics()
+    assert stats["env_errors"] >= 2
+    assert stats["circuit_breaker_trips"] >= 1
+
+    out_path = tmp_path / "audit.json"
+    executor.export_audit_json(out_path)
+    assert out_path.exists()
