@@ -110,6 +110,34 @@ def test_codeenv_action_dsl_valid() -> None:
         assert parsed is not None
 
 
+def test_planner_budget_and_ood_stop() -> None:
+    model = _make_model()
+    obs = torch.randn(1, model.cfg.obs_dim)
+    state = model.init_state(batch_size=1, device=obs.device)
+    mask = torch.zeros((1, model.cfg.action_type_dim), dtype=torch.float32)
+    mask[:, 1] = 1.0
+
+    out = model.plan(
+        obs,
+        state,
+        planner_cfg={
+            "strategy": "cem",
+            "horizon": 4,
+            "num_candidates": 8,
+            "action_mask": mask,
+            "action_validity_threshold": 0.5,
+            "ood_uncertainty_threshold": 0.0,
+            "ood_policy": "stop",
+        },
+    )
+
+    assert out["budget"] is not None
+    assert out["budget"]["horizon"] == 1
+    assert out["budget"]["num_candidates"] == 1
+    assert out["early_stop"] is True
+    assert out["stopReason"] == "ood_uncertainty"
+
+
 def test_checkpoint_roundtrip_v2(tmp_path) -> None:
     model = _make_model()
     obs = torch.randn(1, model.cfg.obs_dim)

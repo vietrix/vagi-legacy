@@ -50,6 +50,12 @@ class PlannerConfig:
     uncertainty_weight: float = 1.0
     value_spread_weight: float = 0.5
     random_seed: Optional[int] = None
+    max_horizon: Optional[int] = None
+    max_candidates: Optional[int] = None
+    min_confidence_to_act: float = 0.0
+    action_validity_threshold: float = 0.0
+    ood_uncertainty_threshold: Optional[float] = None
+    ood_policy: Literal["policy_only", "stop"] = "policy_only"
 
 
 @dataclass
@@ -129,4 +135,12 @@ class EmbodiedConfig:
             raise ValueError("planner.cem_iters must be > 0")
         if not (0.0 < self.planner.elite_frac <= 1.0):
             raise ValueError("planner.elite_frac must be in (0, 1]")
+        if self.planner.max_horizon is not None and self.planner.max_horizon <= 0:
+            raise ValueError("planner.max_horizon must be > 0")
+        if self.planner.max_candidates is not None and self.planner.max_candidates <= 0:
+            raise ValueError("planner.max_candidates must be > 0")
+        if not (0.0 <= self.planner.min_confidence_to_act <= 1.0):
+            raise ValueError("planner.min_confidence_to_act must be in [0, 1]")
+        if not (0.0 <= self.planner.action_validity_threshold <= 1.0):
+            raise ValueError("planner.action_validity_threshold must be in [0, 1]")
 

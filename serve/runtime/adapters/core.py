@@ -65,7 +65,7 @@ class CoreAdapter:
         random_seed: Optional[int] = None,
         **kwargs: Any,
     ) -> dict:
-        _ = (task_ids, input_ids, info_gain_weight, kwargs)
+        _ = (task_ids, input_ids, info_gain_weight)
         if obs is None:
             raise ValueError("obs is required for embodied planning")
         planner_cfg = {
@@ -75,6 +75,12 @@ class CoreAdapter:
             "uncertainty_weight": float(uncertainty_weight),
             "value_spread_weight": float(kwargs.pop("risk_penalty", 0.5) or 0.5),
             "random_seed": random_seed,
+            "max_horizon": kwargs.pop("max_horizon", None),
+            "max_candidates": kwargs.pop("max_candidates", None),
+            "min_confidence_to_act": float(kwargs.pop("min_confidence_to_act", 0.0) or 0.0),
+            "action_validity_threshold": float(kwargs.pop("action_validity_threshold", 0.0) or 0.0),
+            "ood_uncertainty_threshold": kwargs.pop("ood_uncertainty_threshold", None),
+            "ood_policy": str(kwargs.pop("ood_policy", "policy_only") or "policy_only"),
         }
         if action_mask is not None:
             planner_cfg["action_mask"] = action_mask.to(device=self.device, dtype=torch.float32)

@@ -484,7 +484,7 @@ class EmbodiedModel(nn.Module):
         action_mask: Optional[torch.Tensor],
         uncertainty_weight: float,
         value_spread_weight: float,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         batch_size, num_candidates, horizon = sequences.shape
         obs_roll = obs.repeat_interleave(num_candidates, dim=0)
         state_roll = state.repeat_interleave(num_candidates)
@@ -510,7 +510,61 @@ class EmbodiedModel(nn.Module):
         if value_spread_weight > 0.0:
             spread = scores.std(dim=-1, keepdim=True)
             scores = scores - float(value_spread_weight) * spread
-        return scores
+        return scores, mean_value, mean_uncertainty
+
+    def _build_budget(
+        self,
+        planner: PlannerConfig,
+        *,
+        confidence: torch.Tensor,
+        root_uncertainty: torch.Tensor,
+        action_valid_ratio: torch.Tensor,
+    ) -> tuple[dict[str, Any], bool, Optional[str]]:
+        horizon = int(planner.horizon)
+        num_candidates = int(planner.num_candidates)
+        mode = "normal"
+        early_stop = False
+        stop_reason = None
+
+        if planner.max_horizon is not None:
+            horizon = min(horizon, int(planner.max_horizon))
+        if planner.max_candidates is not None:
+            num_candidates = min(num_candidates, int(planner.max_candidates))
+
+        conf_min = float(confidence.min().item())
+        uncertainty_max = float(root_uncertainty.max().item())
+        validity_min = float(action_valid_ratio.min().item())
+
+        if planner.min_confidence_to_act > 0.0 and conf_min < planner.min_confidence_to_act:
+            mode = "low_confidence"
+            horizon = 1
+            num_candidates = max(1, min(num_candidates, 2))
+
+        if planner.action_validity_threshold > 0.0 and validity_min < planner.action_validity_threshold:
+            mode = "low_validity"
+            horizon = 1
+            num_candidates = 1
+
+        if planner.ood_uncertainty_threshold is not None and uncertainty_max > planner.ood_uncertainty_threshold:
+            mode = "ood"
+            if planner.ood_policy == "stop":
+                early_stop = True
+                stop_reason = "ood_uncertainty"
+                horizon = 1
+                num_candidates = 1
+            else:
+                horizon = 1
+                num_candidates = 1
+                stop_reason = "policy_only_due_to_ood"
+
+        budget = {
+            "mode": mode,
+            "horizon": int(max(1, horizon)),
+            "num_candidates": int(max(1, num_candidates)),
+            "confidence": confidence.detach(),
+            "uncertainty": root_uncertainty.detach(),
+        }
+        return budget, early_stop, stop_reason
 
     @torch.no_grad()
     def plan(
@@ -557,13 +611,46 @@ class EmbodiedModel(nn.Module):
         )
         root_logits = root_out["action_type_logits"]
         action_dim = root_logits.shape[-1]
+        root_probs = torch.softmax(root_logits, dim=-1)
+        confidence = root_probs.max(dim=-1).values
+        root_uncertainty = root_out["uncertainty"].squeeze(-1)
+        if action_mask is None:
+            action_valid_ratio = torch.ones(batch_size, device=device, dtype=root_probs.dtype)
+        else:
+            action_valid_ratio = (action_mask > 0).to(root_probs.dtype).mean(dim=-1)
+
+        budget, early_stop, stop_reason = self._build_budget(
+            planner,
+            confidence=confidence,
+            root_uncertainty=root_uncertainty,
+            action_valid_ratio=action_valid_ratio,
+        )
+        horizon = int(budget["horizon"])
+        num_candidates = int(budget["num_candidates"])
+
+        if early_stop:
+            fallback_action = torch.argmax(root_logits, dim=-1)
+            return {
+                "mode": "plan",
+                "strategy": planner.strategy,
+                "action": fallback_action,
+                "action_type_logits": root_logits,
+                "candidate_actions": fallback_action.view(batch_size, 1, 1),
+                "candidate_values": confidence.view(batch_size, 1),
+                "confidence": confidence.view(batch_size, 1),
+                "uncertainty": root_uncertainty.view(batch_size, 1),
+                "budget": budget,
+                "stopReason": stop_reason,
+                "early_stop": True,
+                "planner_cfg": asdict(planner),
+            }
 
         if planner.strategy == "tree":
             branch = min(int(planner.tree_branching), action_dim)
             topk = torch.topk(root_logits, k=branch, dim=-1)
             candidates = topk.indices
-            sequences = candidates.unsqueeze(-1).expand(-1, -1, planner.horizon).contiguous()
-            scores = self._evaluate_sequences(
+            sequences = candidates.unsqueeze(-1).expand(-1, -1, horizon).contiguous()
+            scores, mean_values, mean_uncertainties = self._evaluate_sequences(
                 obs,
                 state,
                 sequences,
@@ -580,11 +667,14 @@ class EmbodiedModel(nn.Module):
                 "action_type_logits": root_logits,
                 "candidate_actions": sequences,
                 "candidate_values": scores,
+                "confidence": confidence.view(batch_size, 1),
+                "uncertainty": mean_uncertainties.mean(dim=-1, keepdim=True),
+                "budget": budget,
+                "stopReason": stop_reason,
+                "early_stop": False,
                 "planner_cfg": asdict(planner),
             }
 
-        horizon = int(planner.horizon)
-        num_candidates = int(planner.num_candidates)
         elite_count = max(1, int(num_candidates * planner.elite_frac))
 
         probs = torch.softmax(root_logits, dim=-1)
@@ -599,13 +689,15 @@ class EmbodiedModel(nn.Module):
             device=device,
         )
         scores = torch.zeros((batch_size, num_candidates), dtype=obs.dtype, device=device)
+        mean_values = torch.zeros_like(scores)
+        mean_uncertainties = torch.zeros_like(scores)
         for _ in range(planner.cem_iters):
             sampled_steps = [
                 self._sample_from_probs(probs_t[:, step, :], num_candidates)
                 for step in range(horizon)
             ]
             sequences = torch.stack(sampled_steps, dim=-1)
-            scores = self._evaluate_sequences(
+            scores, mean_values, mean_uncertainties = self._evaluate_sequences(
                 obs,
                 state,
                 sequences,
@@ -651,6 +743,11 @@ class EmbodiedModel(nn.Module):
             "action_type_logits": root_logits,
             "candidate_actions": sequences,
             "candidate_values": scores,
+            "confidence": confidence.view(batch_size, 1),
+            "uncertainty": mean_uncertainties.mean(dim=-1, keepdim=True),
+            "budget": budget,
+            "stopReason": stop_reason,
+            "early_stop": False,
             "planner_cfg": asdict(planner),
         }
 
