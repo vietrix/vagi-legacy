@@ -1,0 +1,24 @@
+{
+  "timestamp_utc": "20260208T144651Z",
+  "seed": 7,
+  "toy_env": {
+    "episodes": 3,
+    "mean_reward": 6.0,
+    "rewards": [
+      5.0,
+      6.0,
+      7.0
+    ]
+  },
+  "code_env": {
+    "episodes": 2,
+    "pass_rate": 0.0,
+    "action_validity": 1.0,
+    "avg_run_tests": 0.5
+  },
+  "serve_decode_cpu": {
+    "decode_steps": 32,
+    "elapsed_s": 0.849565300042741,
+    "tokens_per_s": 37.666321821748255
+  }
+}

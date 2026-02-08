@@ -13,6 +13,7 @@ This document describes the evaluation setup for vAGI and baseline agents.
 - Multi-seed reproducibility: `python -m scripts.run_all_benchmarks`
 - Baselines: `python -m scripts.eval_baselines`
 - Cross-env generalization: `python -m scripts.bench_cross_env`
+- Baseline freeze before breaking migration: `python scripts/freeze_baseline.py`
 
 ## Baselines
 ### Random baseline
