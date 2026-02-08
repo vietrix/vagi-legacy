@@ -2,23 +2,34 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional
 
 import torch
 
 from .model import AGIModel
 from ..base.memory import RecurrentState
-from envs.code_env.actions import ACTION_TYPES, validate_action_text
+from envs.code_env.actions import ACTION_TYPES, ApplyPatchAction, parse_action, validate_action_text
 
 
 class AGIExecutor:
     """Execute AGI model with tool use and memory consolidation."""
 
-    def __init__(self, model: AGIModel, max_steps: int = 100, max_action_retries: int = 2) -> None:
+    def __init__(
+        self,
+        model: AGIModel,
+        max_steps: int = 100,
+        max_action_retries: int = 2,
+        risk_mode: str = "standard",
+    ) -> None:
+        if risk_mode not in {"safe", "standard", "research"}:
+            raise ValueError("risk_mode must be one of: safe, standard, research")
         self.model = model
         self.max_steps = max_steps
         self.max_action_retries = max(0, int(max_action_retries))
+        self.risk_mode = risk_mode
         self.execution_history: List[Dict[str, Any]] = []
+        self.audit_log: List[Dict[str, Any]] = []
 
     def execute_step(
         self,
@@ -115,6 +126,7 @@ class AGIExecutor:
         
         for step in range(max_steps):
             input_ids = torch.zeros(1, 1, dtype=torch.long, device=obs.device)
+            should_break = False
             
             step_output = self.execute_step(
                 input_ids=input_ids,
@@ -137,7 +149,7 @@ class AGIExecutor:
                 self._consolidate_memory(episode_history)
             
             if step_output.get("done", False):
-                break
+                should_break = True
             
             action = step_output.get("action")
             if action is not None:
@@ -149,9 +161,13 @@ class AGIExecutor:
                         if isinstance(next_obs, torch.Tensor):
                             obs = next_obs if next_obs.dim() == 2 else next_obs.unsqueeze(0)
                         if bool(env_payload.get("done", False)):
-                            break
+                            should_break = True
                 else:
                     obs = self._apply_action(obs, action)
+
+            self._append_audit(step=step, transition=transition)
+            if should_break:
+                break
         
         self.execution_history.extend(episode_history)
         return episode_history
@@ -219,18 +235,21 @@ class AGIExecutor:
         candidates = self._candidate_actions(step_output)
         max_attempts = min(len(candidates), self.max_action_retries + 1)
         errors: List[str] = []
+        guardrail_notes: List[Dict[str, Any]] = []
 
         for attempt in range(max_attempts):
             action_text = candidates[attempt]
-            if not validate_action_text(action_text):
-                errors.append(f"invalid_action:{action_text}")
+            guarded_action, guardrail = self._apply_guardrails(action_text, step_output)
+            guardrail_notes.append(guardrail)
+            if not validate_action_text(guarded_action):
+                errors.append(f"invalid_action:{guarded_action}")
                 continue
             try:
-                next_obs, reward, done_env, env_info = env.step(action_text)
+                next_obs, reward, done_env, env_info = env.step(guarded_action)
                 if not isinstance(next_obs, torch.Tensor):
                     next_obs = torch.tensor(next_obs, dtype=obs.dtype, device=obs.device)
                 payload["env"] = {
-                    "action_text": action_text,
+                    "action_text": guarded_action,
                     "reward": float(reward),
                     "done": bool(done_env),
                     "info": env_info,
@@ -238,6 +257,7 @@ class AGIExecutor:
                 }
                 payload["env_attempts"] = attempt + 1
                 payload["env_retry_count"] = attempt
+                payload["guardrail"] = guardrail
                 return payload
             except Exception as exc:  # pragma: no cover - depends on env runtime
                 errors.append(str(exc))
@@ -245,7 +265,115 @@ class AGIExecutor:
         payload["env_error"] = " | ".join(errors) if errors else "failed_to_step_env"
         payload["env_attempts"] = max_attempts
         payload["env_retry_count"] = max(0, max_attempts - 1)
+        if guardrail_notes:
+            payload["guardrail"] = guardrail_notes[-1]
         return payload
+
+    @staticmethod
+    def _to_scalar(value: Any, default: float) -> float:
+        if value is None:
+            return float(default)
+        if isinstance(value, (int, float)):
+            return float(value)
+        if torch.is_tensor(value):
+            if value.numel() == 0:
+                return float(default)
+            return float(value.reshape(-1)[0].detach().cpu().item())
+        return float(default)
+
+    def _apply_guardrails(self, action_text: str, step_output: Dict[str, Any]) -> tuple[str, Dict[str, Any]]:
+        decision: Dict[str, Any] = {
+            "mode": self.risk_mode,
+            "original_action": action_text,
+            "final_action": action_text,
+            "blocked": False,
+            "reasons": [],
+        }
+        fallback_plan = "PLAN_VERIFY()" if validate_action_text("PLAN_VERIFY()") else "RUN_TESTS()"
+        fallback_test = "RUN_TESTS()"
+
+        if not validate_action_text(action_text):
+            decision["blocked"] = True
+            decision["reasons"].append("invalid_dsl")
+            decision["final_action"] = fallback_test
+            return fallback_test, decision
+
+        parsed = parse_action(action_text)
+        if not isinstance(parsed, ApplyPatchAction):
+            return action_text, decision
+
+        confidence = self._to_scalar(step_output.get("confidence"), default=1.0)
+        uncertainty = self._to_scalar(step_output.get("uncertainty"), default=0.0)
+        decision["confidence"] = confidence
+        decision["uncertainty"] = uncertainty
+
+        canary_errors: List[str] = []
+        if ".." in parsed.path or parsed.path.startswith("/"):
+            canary_errors.append("unsafe_path")
+        if "\n---\n" not in parsed.diff:
+            canary_errors.append("missing_patch_separator")
+        if len(parsed.diff) > 4000:
+            canary_errors.append("patch_too_large")
+
+        if canary_errors:
+            decision["blocked"] = True
+            decision["reasons"].extend(canary_errors)
+            decision["final_action"] = fallback_plan
+            return fallback_plan, decision
+
+        conf_floor = 0.55
+        unc_ceil = 1.5
+        if self.risk_mode == "safe":
+            conf_floor = 0.85
+            unc_ceil = 0.35
+        elif self.risk_mode == "research":
+            conf_floor = 0.0
+            unc_ceil = float("inf")
+
+        if confidence < conf_floor or uncertainty > unc_ceil:
+            decision["blocked"] = True
+            decision["reasons"].append("risk_gate")
+            decision["final_action"] = fallback_plan
+            return fallback_plan, decision
+
+        return action_text, decision
+
+    def _append_audit(self, step: int, transition: Dict[str, Any]) -> None:
+        env_payload = transition.get("env") or {}
+        guardrail = transition.get("guardrail") or {}
+        record = {
+            "timestamp": time.time(),
+            "step": int(step),
+            "risk_mode": self.risk_mode,
+            "env_attempts": int(transition.get("env_attempts", 0)),
+            "env_retry_count": int(transition.get("env_retry_count", 0)),
+            "env_error": transition.get("env_error"),
+            "action_text": env_payload.get("action_text"),
+            "action_index": env_payload.get("action_index"),
+            "reward": env_payload.get("reward"),
+            "done": env_payload.get("done"),
+            "guardrail_blocked": bool(guardrail.get("blocked", False)),
+            "guardrail_reasons": list(guardrail.get("reasons", [])),
+        }
+        self.audit_log.append(record)
+
+    def get_audit_log(self, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+        if limit is None or limit <= 0:
+            return list(self.audit_log)
+        return list(self.audit_log[-int(limit):])
+
+    def replay_audit(self, limit: Optional[int] = None) -> List[str]:
+        entries = self.get_audit_log(limit=limit)
+        lines: List[str] = []
+        for item in entries:
+            action = item.get("action_text")
+            if action is None:
+                action = str(item.get("action_index"))
+            lines.append(
+                f"step={item['step']} action={action} reward={item.get('reward')} "
+                f"done={item.get('done')} blocked={item.get('guardrail_blocked')}"
+            )
+        return lines
 
     def _consolidate_memory(self, history: List[Dict[str, Any]]) -> None:
         """Consolidate episodic memory."""
@@ -283,11 +411,13 @@ class AGIExecutor:
         """Get execution statistics."""
         total_steps = len(self.execution_history)
         tools_used = sum(1 for entry in self.execution_history if entry.get("outputs", {}).get("tool_executed", False))
+        guardrail_blocks = sum(1 for entry in self.audit_log if entry.get("guardrail_blocked"))
         
         return {
             "total_steps": total_steps,
             "tools_used": tools_used,
             "tool_usage_rate": tools_used / max(total_steps, 1),
+            "guardrail_blocks": guardrail_blocks,
         }
     
     def observe_experience(
