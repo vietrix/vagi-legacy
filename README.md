@@ -315,7 +315,7 @@ Open a PR. Join the [Discussions](https://github.com/vietrix/vagi/discussions).
 
 ## License
 
-Apache 2.0 - Use it, modify it, ship it. Just give credit.
+AGPLv3
 
 ---
 
