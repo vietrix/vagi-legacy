@@ -30,6 +30,8 @@ class ServeConfig:
     use_uncertainty: bool = False
     action_arg_vocab: int = 256
     action_arg_length: int = 64
+    risk_mode: str = "standard"
+    max_consecutive_env_errors: int = 3
 
     def build_model_config(self) -> EmbodiedConfig:
         head_dim = max(1, self.hidden_size // max(1, self.n_heads))
@@ -76,6 +78,9 @@ class ServeConfig:
 
 
 def load_config() -> ServeConfig:
+    risk_mode = os.getenv("VAGI_RISK_MODE", "standard").strip().lower()
+    if risk_mode not in {"safe", "standard", "research"}:
+        risk_mode = "standard"
     return ServeConfig(
         model_id=os.getenv("VAGI_MODEL_ID", "vagi"),
         device=os.getenv("VAGI_DEVICE", "cpu"),
@@ -96,4 +101,6 @@ def load_config() -> ServeConfig:
         use_uncertainty=os.getenv("VAGI_USE_UNCERTAINTY", "0") == "1",
         action_arg_vocab=int(os.getenv("VAGI_ACTION_ARG_VOCAB", "256")),
         action_arg_length=int(os.getenv("VAGI_ACTION_ARG_LENGTH", "64")),
+        risk_mode=risk_mode,
+        max_consecutive_env_errors=int(os.getenv("VAGI_MAX_CONSECUTIVE_ENV_ERRORS", "3")),
     )

@@ -49,8 +49,28 @@ async def plan_core(request: Request):
         ood_uncertainty = payload.get("oodUncertaintyThreshold")
         ood_trace = payload.get("oodTraceThreshold")
         ood_policy = payload.get("oodPolicy")
+        risk_mode = str(payload.get("riskMode", "standard")).strip().lower()
         strategy = str(payload.get("strategy", "cem"))
         random_seed = payload.get("seed")
+
+        if risk_mode not in {"safe", "standard", "research"}:
+            risk_mode = "standard"
+        if risk_mode == "safe":
+            if min_confidence is None:
+                min_confidence = 0.85
+            if action_validity_threshold is None:
+                action_validity_threshold = 0.5
+            if ood_uncertainty is None:
+                ood_uncertainty = 0.6
+            if ood_policy is None:
+                ood_policy = "stop"
+        elif risk_mode == "research":
+            if min_confidence is None:
+                min_confidence = 0.0
+            if action_validity_threshold is None:
+                action_validity_threshold = 0.0
+            if ood_policy is None:
+                ood_policy = "policy_only"
 
         adapter = request.app.state.adapter
         outputs = adapter.plan(
@@ -95,6 +115,7 @@ async def plan_core(request: Request):
             "budget": budget_to_payload(outputs.get("budget")),
             "stopReason": outputs.get("stopReason"),
             "trace": outputs.get("trace"),
+            "riskMode": risk_mode,
         }
         return response
     except Exception as exc:

@@ -12,6 +12,8 @@ def test_create_app_routes() -> None:
     assert hasattr(app.state, "adapter")
     assert hasattr(app.state, "store")
     assert hasattr(app.state, "model_id")
+    assert hasattr(app.state, "risk_mode")
+    assert hasattr(app.state, "max_consecutive_env_errors")
 
     paths = {route.path for route in app.routes}
     for path in [

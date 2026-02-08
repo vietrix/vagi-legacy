@@ -28,6 +28,8 @@ def createApp() -> FastAPI:
     app.state.model_id = cfg.model_id
     app.state.adapter = adapter
     app.state.store = store
+    app.state.risk_mode = cfg.risk_mode
+    app.state.max_consecutive_env_errors = cfg.max_consecutive_env_errors
 
     app.include_router(models_router)
     app.include_router(core_init_router)
