@@ -4,37 +4,40 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from threading import Lock
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 from uuid import uuid4
 
 try:
-    from vagi_core import RecurrentState
+    from vagi_core import EmbodiedState
 except ModuleNotFoundError:
-    from core.base import RecurrentState
+    from core.embodied import EmbodiedState
+
+
+StateLike = EmbodiedState | Any
 
 
 @dataclass
 class StoredState:
     state_id: str
-    state: RecurrentState
+    state: StateLike
 
 
 class StateStore:
     def __init__(self) -> None:
-        self._states: Dict[str, RecurrentState] = {}
+        self._states: Dict[str, StateLike] = {}
         self._lock = Lock()
 
-    def create(self, state: RecurrentState) -> StoredState:
+    def create(self, state: StateLike) -> StoredState:
         state_id = uuid4().hex
         with self._lock:
             self._states[state_id] = state
         return StoredState(state_id=state_id, state=state)
 
-    def get(self, state_id: str) -> Optional[RecurrentState]:
+    def get(self, state_id: str) -> Optional[StateLike]:
         with self._lock:
             return self._states.get(state_id)
 
-    def set(self, state_id: str, state: RecurrentState) -> None:
+    def set(self, state_id: str, state: StateLike) -> None:
         with self._lock:
             self._states[state_id] = state
 
@@ -42,6 +45,6 @@ class StateStore:
         with self._lock:
             return self._states.pop(state_id, None) is not None
 
-    def reset(self, state_id: str, state: RecurrentState) -> None:
+    def reset(self, state_id: str, state: StateLike) -> None:
         with self._lock:
             self._states[state_id] = state

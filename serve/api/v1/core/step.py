@@ -5,7 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from serve.runtime.errors import error_response
-from serve.schemas.core import outputs_to_payload, parse_input_ids, parse_obs, parse_task_ids
+from serve.schemas.core import (
+    outputs_to_payload,
+    parse_action_mask,
+    parse_input_ids,
+    parse_obs,
+    parse_prev_action,
+    parse_task_ids,
+)
 
 router = APIRouter()
 
@@ -26,9 +33,18 @@ async def step_core(request: Request):
         input_ids = parse_input_ids(payload)
         obs = parse_obs(payload, required=True)
         task_ids = parse_task_ids(payload)
+        prev_action = parse_prev_action(payload)
+        action_mask = parse_action_mask(payload)
 
         adapter = request.app.state.adapter
-        outputs = adapter.step(input_ids=input_ids, obs=obs, state=state, task_ids=task_ids)
+        outputs = adapter.step(
+            input_ids=input_ids,
+            obs=obs,
+            state=state,
+            task_ids=task_ids,
+            prev_action=prev_action,
+            action_mask=action_mask,
+        )
         store.set(state_id, outputs["state"])
 
         response = outputs_to_payload(outputs)

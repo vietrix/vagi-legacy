@@ -25,7 +25,8 @@ from envs.toy_env import ToyEnv
 from runtime.logging import JsonlWriter
 from runtime.privacy import apply_retention, delete_logs
 from scripts.utils import set_deterministic
-from vagi_core import VAGIConfig, VAGICore
+from core.architecture.config import MLAConfig, MoEConfig, VAGIv2Config
+from core.embodied import EmbodiedConfig, EmbodiedModel
 
 
 QuickInferFn = Callable[[str], str]
@@ -322,7 +323,7 @@ def _parse_scalar(text: str, *, default: float) -> float:
 
 
 def run_episode(
-    model: VAGICore,
+    model: EmbodiedModel,
     env: ToyEnv,
     steps: int,
     log_path: Optional[str] = None,
@@ -333,19 +334,18 @@ def run_episode(
     model.eval()
     obs = env.reset()
     state = model.init_state(batch_size=1)
-    token_id = 0
+    prev_action = torch.zeros((1,), dtype=torch.long)
     writer = JsonlWriter(log_path, scrub_pii=True, privacy_opt_in=privacy_opt_in) if log_path else None
 
     try:
         for t in range(steps):
-            input_ids = torch.tensor([[token_id]], dtype=torch.long)
-            out = model.step(input_ids=input_ids, obs=obs.unsqueeze(0), state=state)
-            action = int(torch.argmax(out["action_logits"], dim=-1).item())
+            out = model.step_env(obs=obs.unsqueeze(0), prev_action=prev_action, state=state)
+            action = int(out["action_type"].item())
             value = float(out["value"].item())
             uncertainty = float(out["uncertainty"].mean().item()) if out.get("uncertainty") is not None else None
             validity = None
             if out.get("action_valid") is not None:
-                validity = float(out["action_valid"].squeeze(0)[action].item())
+                validity = float(out["action_valid"].squeeze(0).float().item())
             next_obs, reward, done, info = env.step(action)
 
             if writer is not None:
@@ -385,7 +385,7 @@ def run_episode(
 
             state = out["state"]
             obs = next_obs
-            token_id = action
+            prev_action = torch.tensor([action], dtype=torch.long)
             if done:
                 return t + 1
     finally:
@@ -414,22 +414,41 @@ def main() -> None:
     set_deterministic(args.seed, args.deterministic)
 
     env = ToyEnv(obs_dim=args.obs_dim, action_dim=args.action_dim, max_steps=args.steps, seed=args.seed)
-    cfg = VAGIConfig(
-        vocab_size=32,
+    v2 = VAGIv2Config(
         hidden_size=32,
-        n_layers=1,
-        n_heads=4,
-        n_kv_heads=4,
-        mlp_ratio=2.0,
-        max_seq_len=8,
+        num_hidden_layers=1,
+        vocab_size=32,
+        mla=MLAConfig(
+            hidden_size=32,
+            num_attention_heads=4,
+            num_key_value_heads=4,
+            head_dim=8,
+            kv_latent_dim=16,
+            q_latent_dim=32,
+            qk_rope_head_dim=4,
+            qk_nope_head_dim=4,
+            max_position_embeddings=8,
+        ),
+        moe=MoEConfig(
+            hidden_size=32,
+            intermediate_size=64,
+            num_experts=4,
+            num_shared_experts=1,
+            num_experts_per_tok=2,
+        ),
+        enable_mcts=False,
+        enable_code_interpreter=False,
+    )
+    cfg = EmbodiedConfig(
+        v2=v2,
         obs_dim=args.obs_dim,
-        obs_tokens=1,
-        action_dim=args.action_dim,
+        action_type_dim=args.action_dim,
+        action_arg_vocab=64,
+        action_arg_length=8,
         memory_slots=2,
         dropout=0.0,
-        use_world_pred=False,
     )
-    model = VAGICore(cfg)
+    model = EmbodiedModel(cfg)
 
     log_path = Path(args.log)
     if args.delete_logs:

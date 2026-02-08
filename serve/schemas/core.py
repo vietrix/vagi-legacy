@@ -32,6 +32,18 @@ def parse_task_ids(payload: Dict[str, Any]) -> Optional[torch.Tensor]:
     return torch.tensor(payload["taskIds"], dtype=torch.long)
 
 
+def parse_prev_action(payload: Dict[str, Any]) -> Optional[torch.Tensor]:
+    if "prevAction" not in payload:
+        return None
+    return torch.tensor(payload["prevAction"], dtype=torch.long)
+
+
+def parse_action_mask(payload: Dict[str, Any]) -> Optional[torch.Tensor]:
+    if "actionMask" not in payload:
+        return None
+    return torch.tensor(payload["actionMask"], dtype=torch.float32)
+
+
 def tensor_to_list(value: Optional[torch.Tensor]) -> Optional[list]:
     if value is None:
         return None
@@ -49,13 +61,27 @@ def budget_to_payload(budget: Optional[Dict[str, Any]]) -> Optional[Dict[str, An
 
 
 def outputs_to_payload(outputs: Dict[str, Any]) -> Dict[str, Any]:
+    lm_logits = outputs.get("lm_logits")
+    action_type_logits = outputs.get("action_type_logits", outputs.get("action_logits"))
+    action_arg_logits = outputs.get("action_arg_logits")
+    next_obs_pred = outputs.get("next_obs_pred", outputs.get("world_pred"))
+    reward_pred = outputs.get("reward_pred")
+    done_logit = outputs.get("done_logit")
     return {
-        "textLogits": tensor_to_list(outputs.get("text_logits")),
-        "actionLogits": tensor_to_list(outputs.get("action_logits")),
+        "lmLogits": tensor_to_list(lm_logits),
+        "textLogits": tensor_to_list(lm_logits),
+        "actionTypeLogits": tensor_to_list(action_type_logits),
+        "actionLogits": tensor_to_list(action_type_logits),
+        "actionArgLogits": tensor_to_list(action_arg_logits),
+        "actionType": tensor_to_list(outputs.get("action_type")),
+        "actionText": outputs.get("action_text"),
         "actionValid": tensor_to_list(outputs.get("action_valid")),
         "value": tensor_to_list(outputs.get("value")),
+        "nextObsPred": tensor_to_list(next_obs_pred),
+        "rewardPred": tensor_to_list(reward_pred),
+        "doneLogit": tensor_to_list(done_logit),
         "valueLogvar": tensor_to_list(outputs.get("value_logvar")),
-        "worldPred": tensor_to_list(outputs.get("world_pred")),
+        "worldPred": tensor_to_list(next_obs_pred),
         "worldLogvar": tensor_to_list(outputs.get("world_logvar")),
         "errorLogits": tensor_to_list(outputs.get("error_logits")),
         "infoGain": tensor_to_list(outputs.get("info_gain")),

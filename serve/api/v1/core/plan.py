@@ -5,7 +5,14 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from serve.runtime.errors import error_response
-from serve.schemas.core import budget_to_payload, parse_input_ids, parse_obs, parse_task_ids, tensor_to_list
+from serve.schemas.core import (
+    budget_to_payload,
+    parse_action_mask,
+    parse_input_ids,
+    parse_obs,
+    parse_task_ids,
+    tensor_to_list,
+)
 
 router = APIRouter()
 
@@ -26,6 +33,7 @@ async def plan_core(request: Request):
         input_ids = parse_input_ids(payload)
         obs = parse_obs(payload, required=True)
         task_ids = parse_task_ids(payload)
+        action_mask = parse_action_mask(payload)
         num_candidates = int(payload.get("numCandidates", 4))
         horizon = int(payload.get("horizon", 3))
         uncertainty_weight = float(payload.get("uncertaintyWeight", 1.0))
@@ -42,6 +50,7 @@ async def plan_core(request: Request):
         ood_trace = payload.get("oodTraceThreshold")
         ood_policy = payload.get("oodPolicy")
         strategy = str(payload.get("strategy", "cem"))
+        random_seed = payload.get("seed")
 
         adapter = request.app.state.adapter
         outputs = adapter.plan(
@@ -53,6 +62,8 @@ async def plan_core(request: Request):
             horizon=horizon,
             uncertainty_weight=uncertainty_weight,
             info_gain_weight=info_gain_weight,
+            action_mask=action_mask,
+            random_seed=int(random_seed) if random_seed is not None else None,
             max_horizon=int(max_horizon) if max_horizon is not None else None,
             max_candidates=int(max_candidates) if max_candidates is not None else None,
             max_steps=int(max_steps) if max_steps is not None else None,
@@ -72,11 +83,13 @@ async def plan_core(request: Request):
         response = {
             "stateId": state_id,
             "action": tensor_to_list(outputs.get("action")),
-            "actionLogits": tensor_to_list(outputs.get("action_logits")),
+            "actionTypeLogits": tensor_to_list(outputs.get("action_type_logits")),
+            "actionLogits": tensor_to_list(outputs.get("action_type_logits")),
             "candidateActions": tensor_to_list(outputs.get("candidate_actions")),
             "candidateValues": tensor_to_list(outputs.get("candidate_values")),
             "mode": outputs.get("mode"),
             "earlyStop": outputs.get("early_stop"),
+            "strategy": outputs.get("strategy"),
             "confidence": tensor_to_list(outputs.get("confidence")),
             "uncertainty": tensor_to_list(outputs.get("uncertainty")),
             "budget": budget_to_payload(outputs.get("budget")),

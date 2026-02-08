@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import os
+from dataclasses import dataclass
 
-from core.base.config import VAGIConfig
+from core.architecture.config import MLAConfig, MoEConfig, VAGIv2Config
+from core.embodied import EmbodiedConfig
 
 
 @dataclass
@@ -27,24 +28,50 @@ class ServeConfig:
     use_world_pred: bool = False
     world_model_horizon: int = 1
     use_uncertainty: bool = False
+    action_arg_vocab: int = 256
+    action_arg_length: int = 64
 
-    def build_model_config(self) -> VAGIConfig:
-        return VAGIConfig(
-            vocab_size=self.vocab_size,
+    def build_model_config(self) -> EmbodiedConfig:
+        head_dim = max(1, self.hidden_size // max(1, self.n_heads))
+        rope_dim = max(1, head_dim // 2)
+        nope_dim = max(1, head_dim - rope_dim)
+
+        v2 = VAGIv2Config(
             hidden_size=self.hidden_size,
-            n_layers=self.n_layers,
-            n_heads=self.n_heads,
-            n_kv_heads=self.n_kv_heads,
-            mlp_ratio=self.mlp_ratio,
-            max_seq_len=self.max_seq_len,
+            num_hidden_layers=self.n_layers,
+            vocab_size=self.vocab_size,
+            mla=MLAConfig(
+                hidden_size=self.hidden_size,
+                num_attention_heads=self.n_heads,
+                num_key_value_heads=self.n_kv_heads,
+                head_dim=head_dim,
+                kv_latent_dim=max(16, self.hidden_size // 2),
+                q_latent_dim=max(16, self.hidden_size),
+                qk_rope_head_dim=rope_dim,
+                qk_nope_head_dim=nope_dim,
+                max_position_embeddings=self.max_seq_len,
+                attention_dropout=self.dropout,
+            ),
+            moe=MoEConfig(
+                hidden_size=self.hidden_size,
+                intermediate_size=max(4, int(self.hidden_size * self.mlp_ratio)),
+                num_experts=8,
+                num_shared_experts=1,
+                num_experts_per_tok=2,
+            ),
+            enable_mcts=False,
+            enable_code_interpreter=False,
+        )
+        return EmbodiedConfig(
+            v2=v2,
             obs_dim=self.obs_dim,
-            obs_tokens=self.obs_tokens,
-            action_dim=self.action_dim,
+            action_type_dim=self.action_dim,
+            action_arg_vocab=self.action_arg_vocab,
+            action_arg_length=self.action_arg_length,
             memory_slots=self.memory_slots,
+            env_latent_dim=self.hidden_size,
             dropout=self.dropout,
-            use_world_pred=self.use_world_pred,
-            world_model_horizon=self.world_model_horizon,
-            use_uncertainty=self.use_uncertainty,
+            uncertainty_samples=4 if self.use_uncertainty else 1,
         )
 
 
@@ -67,4 +94,6 @@ def load_config() -> ServeConfig:
         use_world_pred=os.getenv("VAGI_USE_WORLD", "0") == "1",
         world_model_horizon=int(os.getenv("VAGI_WORLD_HORIZON", "1")),
         use_uncertainty=os.getenv("VAGI_USE_UNCERTAINTY", "0") == "1",
+        action_arg_vocab=int(os.getenv("VAGI_ACTION_ARG_VOCAB", "256")),
+        action_arg_length=int(os.getenv("VAGI_ACTION_ARG_LENGTH", "64")),
     )
