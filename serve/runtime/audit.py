@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from threading import Lock
 from time import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 
 @dataclass
@@ -30,9 +30,36 @@ class RuntimeAuditStore:
             if overflow > 0:
                 self._records = self._records[overflow:]
 
-    def list(self, limit: int | None = None) -> List[Dict[str, Any]]:
+    def _filtered_records(
+        self,
+        *,
+        event_type: Optional[str] = None,
+        state_id: Optional[str] = None,
+        risk_mode: Optional[str] = None,
+    ) -> List[AuditRecord]:
         with self._lock:
             records = list(self._records)
+        if event_type:
+            records = [item for item in records if str(item.event.get("type")) == event_type]
+        if state_id:
+            records = [item for item in records if str(item.event.get("stateId")) == state_id]
+        if risk_mode:
+            records = [item for item in records if str(item.event.get("riskMode")) == risk_mode]
+        return records
+
+    def list(
+        self,
+        limit: int | None = None,
+        *,
+        event_type: Optional[str] = None,
+        state_id: Optional[str] = None,
+        risk_mode: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        records = self._filtered_records(
+            event_type=event_type,
+            state_id=state_id,
+            risk_mode=risk_mode,
+        )
         if limit is not None and limit > 0:
             records = records[-int(limit):]
         return [
@@ -40,8 +67,20 @@ class RuntimeAuditStore:
             for item in records
         ]
 
-    def replay_lines(self, limit: int | None = None) -> List[str]:
-        events = self.list(limit=limit)
+    def replay_lines(
+        self,
+        limit: int | None = None,
+        *,
+        event_type: Optional[str] = None,
+        state_id: Optional[str] = None,
+        risk_mode: Optional[str] = None,
+    ) -> List[str]:
+        events = self.list(
+            limit=limit,
+            event_type=event_type,
+            state_id=state_id,
+            risk_mode=risk_mode,
+        )
         lines: List[str] = []
         for item in events:
             event_type = str(item.get("type", "unknown"))
