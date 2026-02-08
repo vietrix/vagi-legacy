@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from threading import Lock
 from time import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -67,6 +67,50 @@ class RuntimeAuditStore:
             for item in records
         ]
 
+    @staticmethod
+    def _normalize_order(order: str) -> str:
+        return "asc" if str(order).lower() == "asc" else "desc"
+
+    @staticmethod
+    def _parse_cursor(cursor: Optional[str]) -> int:
+        if cursor is None:
+            return 0
+        try:
+            value = int(cursor)
+        except (TypeError, ValueError):
+            return 0
+        return max(0, value)
+
+    def paginate(
+        self,
+        *,
+        limit: int = 100,
+        cursor: Optional[str] = None,
+        order: str = "desc",
+        event_type: Optional[str] = None,
+        state_id: Optional[str] = None,
+        risk_mode: Optional[str] = None,
+    ) -> Tuple[List[Dict[str, Any]], Optional[str], int]:
+        records = self._filtered_records(
+            event_type=event_type,
+            state_id=state_id,
+            risk_mode=risk_mode,
+        )
+        total = len(records)
+        norm_order = self._normalize_order(order)
+        if norm_order == "desc":
+            records = list(reversed(records))
+
+        page_size = max(1, int(limit))
+        start = self._parse_cursor(cursor)
+        if start >= total:
+            return [], None, total
+        end = min(total, start + page_size)
+        page = records[start:end]
+        next_cursor = str(end) if end < total else None
+        items = [{"timestamp": item.timestamp, **item.event} for item in page]
+        return items, next_cursor, total
+
     def replay_lines(
         self,
         limit: int | None = None,
@@ -81,6 +125,10 @@ class RuntimeAuditStore:
             state_id=state_id,
             risk_mode=risk_mode,
         )
+        return self._format_replay_lines(events)
+
+    @staticmethod
+    def _format_replay_lines(events: List[Dict[str, Any]]) -> List[str]:
         lines: List[str] = []
         for item in events:
             event_type = str(item.get("type", "unknown"))
@@ -97,6 +145,26 @@ class RuntimeAuditStore:
             else:
                 lines.append(f"{event_type} state={state_id}")
         return lines
+
+    def replay_page(
+        self,
+        *,
+        limit: int = 100,
+        cursor: Optional[str] = None,
+        order: str = "desc",
+        event_type: Optional[str] = None,
+        state_id: Optional[str] = None,
+        risk_mode: Optional[str] = None,
+    ) -> Tuple[List[str], Optional[str], int]:
+        events, next_cursor, total = self.paginate(
+            limit=limit,
+            cursor=cursor,
+            order=order,
+            event_type=event_type,
+            state_id=state_id,
+            risk_mode=risk_mode,
+        )
+        return self._format_replay_lines(events), next_cursor, total
 
     def clear(self) -> int:
         with self._lock:

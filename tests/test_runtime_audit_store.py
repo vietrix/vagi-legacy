@@ -35,3 +35,31 @@ def test_runtime_audit_store_append_list_and_clear() -> None:
     deleted = store.clear()
     assert deleted == 4
     assert store.size() == 0
+
+
+def test_runtime_audit_store_cursor_pagination_order() -> None:
+    store = RuntimeAuditStore(max_records=10)
+    for idx in range(5):
+        store.append({"type": "core_step", "stateId": f"s{idx}", "riskMode": "standard", "idx": idx})
+
+    page_desc, next_desc, total_desc = store.paginate(limit=2, order="desc")
+    assert total_desc == 5
+    assert len(page_desc) == 2
+    assert page_desc[0]["stateId"] == "s4"
+    assert page_desc[1]["stateId"] == "s3"
+    assert next_desc == "2"
+
+    page_desc_2, next_desc_2, _ = store.paginate(limit=2, order="desc", cursor=next_desc)
+    assert [item["stateId"] for item in page_desc_2] == ["s2", "s1"]
+    assert next_desc_2 == "4"
+
+    page_asc, next_asc, total_asc = store.paginate(limit=3, order="asc")
+    assert total_asc == 5
+    assert [item["stateId"] for item in page_asc] == ["s0", "s1", "s2"]
+    assert next_asc == "3"
+
+    replay_page, replay_next, replay_total = store.replay_page(limit=2, order="desc")
+    assert replay_total == 5
+    assert len(replay_page) == 2
+    assert replay_page[0].startswith("core_step state=s4")
+    assert replay_next == "2"
