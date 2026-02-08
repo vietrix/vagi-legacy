@@ -114,7 +114,13 @@ class RotaryEmbedding(nn.Module):
             (cos, sin) tensors for rotation
         """
         seq_len = x.shape[1]
-        self._update_cache(seq_len, x.device, x.dtype)
+        cache_len = seq_len
+        if position_ids is not None:
+            if position_ids.dtype != torch.long:
+                position_ids = position_ids.long()
+            max_pos = int(position_ids.max().item()) + 1
+            cache_len = max(cache_len, max_pos)
+        self._update_cache(cache_len, x.device, x.dtype)
 
         if position_ids is not None:
             # Gather cos/sin for specific positions

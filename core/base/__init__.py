@@ -1,5 +1,15 @@
 """Base vAGI components - core architecture."""
 
+from __future__ import annotations
+
+import warnings
+
+warnings.warn(
+    "`core.base` is legacy compatibility API. Prefer `core.embodied`.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 from .config import VAGIConfig
 from .model import VAGICore
 from .backbone import CausalTransformerBackbone

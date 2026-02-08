@@ -1,5 +1,15 @@
 """AGI model components."""
 
+from __future__ import annotations
+
+import warnings
+
+warnings.warn(
+    "`core.agi` is legacy compatibility API. Prefer `core.embodied`.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 from .config import AGIConfig, load_agi_config, load_agi_large_config, load_agi_small_config, load_agi_tiny_config
 from .model import AGIModel
 from .executor import AGIExecutor

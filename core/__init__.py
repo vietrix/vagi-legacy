@@ -34,6 +34,16 @@ def _enable_io_checkpoint() -> None:
 
 _enable_io_checkpoint()
 
+from .embodied import (
+    ActionBatch,
+    EmbodiedConfig,
+    EmbodiedModel,
+    EmbodiedState,
+    PlannerConfig,
+    TrainingConfig,
+    TransitionBatch,
+)
+
 from .base import (
     VAGIConfig,
     VAGICore,
@@ -83,6 +93,15 @@ except ImportError as e:
     warnings.warn(f"AGI components not available: {e}")
 
 __all__ = [
+    # Embodied v2 primary API
+    "EmbodiedConfig",
+    "EmbodiedState",
+    "EmbodiedModel",
+    "PlannerConfig",
+    "TrainingConfig",
+    "TransitionBatch",
+    "ActionBatch",
+    # Legacy v1 API
     "VAGIConfig",
     "VAGICore",
     "RecurrentState",
