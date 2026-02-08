@@ -19,6 +19,7 @@ from serve.api.v1.states.reset import router as states_reset_router
 from serve.api.v1.states.delete import router as states_delete_router
 from serve.api.v1.runtime.audit_get import router as runtime_audit_get_router
 from serve.api.v1.runtime.audit_clear import router as runtime_audit_clear_router
+from serve.api.v1.runtime.audit_replay import router as runtime_audit_replay_router
 
 
 def createApp() -> FastAPI:
@@ -44,6 +45,7 @@ def createApp() -> FastAPI:
     app.include_router(states_delete_router)
     app.include_router(runtime_audit_get_router)
     app.include_router(runtime_audit_clear_router)
+    app.include_router(runtime_audit_replay_router)
     ui_dir = Path(__file__).resolve().parents[1] / "ui"
     app.mount("/ui", StaticFiles(directory=ui_dir.as_posix(), html=True), name="ui")
     return app

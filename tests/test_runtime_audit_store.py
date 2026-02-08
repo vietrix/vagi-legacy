@@ -16,6 +16,10 @@ def test_runtime_audit_store_append_list_and_clear() -> None:
     tail = store.list(limit=1)
     assert len(tail) == 1
     assert tail[0]["stateId"] == "s2"
+    replay = store.replay_lines(limit=2)
+    assert len(replay) == 2
+    assert replay[0].startswith("core_plan")
+    assert replay[1].startswith("core_step")
 
     deleted = store.clear()
     assert deleted == 2

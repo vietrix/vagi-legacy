@@ -26,5 +26,6 @@ def test_create_app_routes() -> None:
         "/v1/states/delete",
         "/v1/runtime/audit",
         "/v1/runtime/audit/clear",
+        "/v1/runtime/audit/replay",
     ]:
         assert path in paths

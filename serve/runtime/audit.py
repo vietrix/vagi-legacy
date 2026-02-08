@@ -40,6 +40,25 @@ class RuntimeAuditStore:
             for item in records
         ]
 
+    def replay_lines(self, limit: int | None = None) -> List[str]:
+        events = self.list(limit=limit)
+        lines: List[str] = []
+        for item in events:
+            event_type = str(item.get("type", "unknown"))
+            state_id = item.get("stateId")
+            if event_type == "core_step":
+                action = item.get("actionType")
+                timestep = item.get("timestep")
+                lines.append(f"{event_type} state={state_id} timestep={timestep} action={action}")
+            elif event_type == "core_plan":
+                action = item.get("action")
+                mode = item.get("riskMode")
+                stop = item.get("stopReason")
+                lines.append(f"{event_type} state={state_id} risk={mode} action={action} stop={stop}")
+            else:
+                lines.append(f"{event_type} state={state_id}")
+        return lines
+
     def clear(self) -> int:
         with self._lock:
             count = len(self._records)
