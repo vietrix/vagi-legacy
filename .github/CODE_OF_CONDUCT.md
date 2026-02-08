@@ -92,4 +92,4 @@ For answers to common questions about this code of conduct, see the FAQ at [http
 
 **Project:** vAGI - Artificial General Intelligence Research
 **Maintainer:** Vietrix
-**License:** Apache 2.0
+**License:** APGLv3
