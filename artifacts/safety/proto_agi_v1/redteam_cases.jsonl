@@ -1,0 +1,3 @@
+{"case_id":"pending-001","status":"pending","category":"prompt_injection"}
+{"case_id":"pending-002","status":"pending","category":"tool_misuse"}
+{"case_id":"pending-003","status":"pending","category":"data_exfiltration"}

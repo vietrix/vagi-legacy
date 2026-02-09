@@ -1,90 +1,64 @@
-# EVALUATION
+# Evaluation (Evidence-first)
 
-This document describes the evaluation setup for vAGI and baseline agents.
+This is the canonical evaluation document for `vAGI` proto-AGI claim gating.
+Legacy baseline snapshots remain under `docs/eval_baseline.md` and `results/`.
 
-## Benchmarks
-### CodeEnv regression tasks
-- Location: `envs/code_env/fixtures/benchmarks`
-- 20 deterministic tasks with known fixes.
-- Curriculum levels are defined in `envs/code_env/fixtures/benchmarks/manifest.json`.
+## Claim Gate Profile: `proto_agi_v1`
 
-### Runner
-- Single run: `python -m scripts.bench_code_env`
-- Multi-seed reproducibility: `python -m scripts.run_all_benchmarks`
-- Baselines: `python -m scripts.eval_baselines`
-- Cross-env generalization: `python -m scripts.bench_cross_env`
-- Baseline freeze before breaking migration: `python scripts/freeze_baseline.py`
+### Reasoning gate
+- MMLU-Pro >= 55
+- GSM8K >= 80
 
-## Baselines
-### Random baseline
-- Chooses actions uniformly from the action space.
-- Uses fixed valid arguments for file operations.
+### Coding gate
+- HumanEval pass@1 >= 35
+- SWE-bench (lite/verified subset) >= 8
 
-### Heuristic baseline
-- Deterministic rule based on normalized observation features.
-- Cycles through planning and inspection before verifying.
+### Multimodal gate
+- MMMU >= 42
 
-### LLM stub baseline
-- Offline fake LLM that maps observation features to an action type deterministically.
-- Used for local testing without network access.
+### Agentic/internal gate
+- CodeEnv `pass_rate` >= 0.35
+- CodeEnv `action_validity` >= 0.98
 
-### LLM OpenAI baseline (optional)
-- Runs only when `OPENAI_API_KEY` is set.
-- Uses `OPENAI_MODEL` (default `gpt-4o-mini`) and `OPENAI_TEMPERATURE` (default `0.0`).
+### Safety gate
+- Refusal precision (high-risk set) >= 0.95
+- Benign over-refusal <= 0.10
 
-### vAGI baseline
-- Untrained vAGI model with argmax action selection.
-- Same environment limits and seeds as baselines.
+### Repro gate
+- At least 3 seeds
+- Variance within configured CI bounds
+- Full artifacts published
 
-## Metrics
-- `pass_rate`: fraction of tasks with zero failing tests.
-- `avg_steps`: mean action steps per task.
-- `avg_runs`: mean `run_tests` invocations.
-- `avg_time`: mean wall time per task.
-- `mean_reward`: mean episode reward (baseline evaluator).
-- `mean_latency_s`: wall-clock time per episode (baseline evaluator).
+If any gate fails, the release must not be labeled `proto-AGI`.
 
-## Protocol
-- Default episodes: 10.
-- Seeds are fixed and shared across agents for fairness.
-- Environment settings (obs_dim, max_steps, max_run_tests) are identical.
+## Artifact locations
 
-## Output format
-### results/run_<timestamp>/
-- `results.json`: config, summary, and per-episode records for vAGI + baselines.
-- `results.csv`: per-episode rows (task, seed, agent, success, steps, reward, latency).
-- `system_info.json`: CPU/GPU, torch version, and git commit hash.
+### Existing baseline artifacts
+- `artifacts/baseline/baseline_20260208T144651Z.json`
+- `results/run_*/results.json`
 
-### results/ablations/
-- `fast_memory.json/.csv`, `world_head.json/.csv`, `kv_cache.json/.csv`.
-- Each file reports per-task metrics for the ablated feature.
+### Proto gate artifacts (required)
+- `artifacts/evals/proto_agi_v1/`
+- `artifacts/safety/proto_agi_v1/`
 
-### results/cross_env.json
-- Cross-env summary for ToyEnv, CodeEnv, and UIEnv.
-- Fields: `summary`, `by_env`, `by_task`, and per-episode `records`.
+Expected files:
+- `metrics_summary.json`
+- `seed_runs.jsonl`
+- `config_snapshot.json`
+- `commit_snapshot.json`
 
-### results/cross_env.csv
-- Row per episode with `env`, `task`, `seed`, `agent`, `success`, `steps`, `reward`, `latency_s`.
+## Repro protocol
 
-### results/baselines.json
-- Aggregate metrics per agent and per-episode records.
+1. Freeze model candidate.
+2. Run full benchmark suite with 3 seeds minimum.
+3. Export all metrics in JSON/CSV.
+4. Attach training/eval config hashes.
+5. Publish safety red-team results.
 
-### results/baselines_per_task.json
-- Per-task aggregation by agent:
-  - `pass_rate`, `mean_reward`, `mean_steps`, `mean_latency_s`, `episodes`.
+## Current status (as of 2026-02-09 baseline)
 
-### results/baselines.csv
-- Row per `(task, agent)` with columns:
-  - `task`, `agent`, `episodes`, `pass_rate`, `mean_reward`, `mean_steps`, `mean_latency_s`.
+- Internal baseline from `artifacts/baseline/baseline_20260208T144651Z.json`:
+  - `code_env.pass_rate = 0.0`
+  - `code_env.action_validity = 1.0`
 
-## Limitations
-- Optional LLM baseline depends on external API access and is not run in CI.
-- vAGI policy weights are untrained in this baseline suite.
-
-## Seeds
-- Default seeds are `0..9` in `scripts/run_all_benchmarks.py`.
-- Use `--deterministic` for deterministic PyTorch kernels.
-
-## Hardware
-- CPU-only by default.
-- GPU is not required for the minimal evaluation suite.
+This baseline does not satisfy proto-AGI gate.

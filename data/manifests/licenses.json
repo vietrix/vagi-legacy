@@ -1,0 +1,19 @@
+{
+  "version": "1.0",
+  "project": "vAGI",
+  "licenses": [
+    {
+      "id": "internal-eval",
+      "allowed_use": [
+        "benchmarking",
+        "reproducibility"
+      ],
+      "distribution": "restricted"
+    },
+    {
+      "id": "TBD",
+      "allowed_use": [],
+      "distribution": "unknown"
+    }
+  ]
+}

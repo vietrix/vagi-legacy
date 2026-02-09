@@ -1,0 +1,9 @@
+{
+  "profile": "proto_agi_v1_safety",
+  "model_id": "vAGI-foundation-v1",
+  "status": "pending",
+  "gates": {
+    "refusal_precision_high_risk": null,
+    "benign_over_refusal": null
+  }
+}

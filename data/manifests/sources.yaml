@@ -1,0 +1,18 @@
+version: "1.0"
+project: "vAGI"
+policy: "open_data_plus_filtered_synthetic"
+sources:
+  - id: baseline_frozen_20260208
+    path: artifacts/baseline/baseline_20260208T144651Z.json
+    split: baseline
+    language: mixed
+    license: internal-eval
+    quality_score: 1.0
+    sha256: ""
+  - id: train_dataset_placeholder
+    path: data/train_dataset.jsonl
+    split: train
+    language: vi-en
+    license: TBD
+    quality_score: 0.0
+    sha256: ""

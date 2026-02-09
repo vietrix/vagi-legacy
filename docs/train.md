@@ -1,102 +1,75 @@
 # Train
 
-This project provides minimal training, distillation, and evaluation scripts for the core model.
+This document describes the evidence-first training stack for `vAGI`.
+Current scope targets `vAGI-foundation-v1` (dense-first) and post-training for proto-AGI.
 
-## Scripts
+## Canonical Training Stages
 
-### Embodied v2 offline multi-task smoke pretraining
+### Stage A: Foundation continued pretraining
+- Script:
+  - `scripts/train_foundation.py`
+- Smoke verification:
+  - `scripts/train_foundation_smoke.py`
+- Config:
+  - `configs/train/foundation_v1.yaml`
+
+Example:
 ```bash
-python scripts/train_embodied.py --steps 1000 --batch-size 8 --seq-len 32 --save checkpoints/embodied_offline.pt
+python scripts/train_foundation_smoke.py --steps 200 --batch-size 4 --seq-len 64
+python scripts/train_foundation.py --config configs/train/foundation_v1.yaml
 ```
 
-Checkpoint includes:
-- `model_state_dict`
-- `optimizer_state_dict`
-- `global_step`
-- `config`
+### Stage B: Post-training
+- SFT:
+  - `scripts/train_post_sft.py`
+- DPO:
+  - `scripts/train_post_dpo.py`
+- GRPO:
+  - `scripts/train_post_grpo.py`
 
-### Language model (supervised)
+Example:
 ```bash
-python -m scripts.train --data data/sample/sample.txt --epochs 1 --batch-size 4 --save-every 10
+python scripts/train_post_sft.py --model checkpoints/foundation.pt --data data/post/sft.jsonl
+python scripts/train_post_dpo.py --model checkpoints/foundation.pt --data data/post/dpo.jsonl
+python scripts/train_post_grpo.py --dataset_name data/post/grpo.jsonl --model_name Qwen/Qwen2.5-7B-Instruct
 ```
 
-### Collect rollouts
+### Stage C: Multimodal adapter
+- Script:
+  - `scripts/train_multimodal_adapter.py`
+- Config:
+  - `configs/train/multimodal_v1.yaml`
+
+Example:
 ```bash
-python -m scripts.collect_code_rollouts --episodes 3 --out logs/code_rollouts.jsonl
+python scripts/train_multimodal_adapter.py --config configs/train/multimodal_v1.yaml
 ```
 
-### Behavior cloning
-```bash
-python -m scripts.train_policy_bc --data logs/code_rollouts.jsonl
-```
+## Data governance requirements
 
-### Value model
-```bash
-python -m scripts.train_value --data logs/code_rollouts.jsonl
-```
+All training stages must use manifests under `data/manifests/`:
+- `data/manifests/sources.yaml`
+- `data/manifests/licenses.json`
 
-### World model
-```bash
-python -m scripts.train_world_model --data logs/code_rollouts.jsonl
-```
+Pipeline helpers:
+- `scripts/data/build_manifest.py`
+- `scripts/data/filter_quality.py`
+- `scripts/data/mix_corpus.py`
 
-## Supervised training (teacher warmup)
+## Checkpoint requirements
 
-Generate a dummy dataset:
+Foundation checkpoints must include:
+- `checkpoint_version`
+- `model_family`
+- `model_id`
+- `training_stage`
+- `tokenizer_sha`
+- `data_manifest_sha`
+- `eval_manifest_sha`
 
-```bash
-python -m scripts.make_dummy_data --output data.pt
-```
+Saved/loaded via `core/foundation/checkpoint.py`.
 
-Train:
+## No-claim policy for incomplete evidence
 
-```bash
-python -m scripts.train --data data.pt --epochs 1 --batch-size 8
-```
-
-## Distill a smaller student
-
-Distill policy/value/world/uncertainty/trace (not just logits):
-
-```bash
-python -m scripts.distill_student \
-  --teacher-checkpoint runs/teacher \
-  --data data.pt \
-  --with-obs --with-world \
-  --epochs 2
-```
-
-## Quantization-aware training (QAT)
-
-Simulate INT8/BF16 drift after the main distill phase:
-
-```bash
-python -m scripts.distill_student \
-  --teacher-checkpoint runs/teacher \
-  --data data.pt \
-  --with-obs --with-world \
-  --epochs 2 --qat-epochs 1 --qat-mode int8+bf16
-```
-
-## Evaluation
-
-Evaluate losses on a dataset:
-
-```bash
-python -m scripts.eval --data data.pt --with-obs --with-world --checkpoint runs/teacher
-```
-
-## Sweep architectures and pick vAGI-lite
-
-```bash
-python -m scripts.sweep_distill \
-  --teacher-checkpoint runs/teacher \
-  --data data.pt \
-  --with-obs --with-world \
-  --epochs 1 --qat-epochs 1
-```
-
-Outputs:
-- `runs/distill_sweep/pareto_report.md`
-- `runs/distill_sweep/pareto_report.json`
-- `core/vagi_lite.json` (updated default)
+If any claim gate metric is missing or below threshold, do not label the model as proto-AGI.
+Claim gate definitions are in `docs/claims/proto_agi_v1.md`.

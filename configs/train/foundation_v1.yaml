@@ -1,0 +1,14 @@
+model_id: vAGI-foundation-v1
+model_family: vAGI
+dense_first: true
+enable_multimodal: false
+seed: 7
+device: cpu
+steps: 500
+batch_size: 4
+seq_len: 128
+learning_rate: 0.0003
+weight_decay: 0.01
+grad_clip_norm: 1.0
+log_every: 50
+save_path: checkpoints/foundation_v1.pt

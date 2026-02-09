@@ -1,0 +1,6 @@
+{
+  "model_id": "vAGI-foundation-v1",
+  "profile": "proto_agi_v1",
+  "created_at": "2026-02-09",
+  "notes": "Template snapshot. Replace with real run config before release."
+}

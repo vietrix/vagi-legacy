@@ -1,0 +1,26 @@
+{
+  "profile": "proto_agi_v1",
+  "model_id": "vAGI-foundation-v1",
+  "status": "pending",
+  "gates": {
+    "reasoning": {
+      "mmlu_pro": null,
+      "gsm8k": null
+    },
+    "coding": {
+      "humaneval_pass_at_1": null,
+      "swe_bench_lite_verified": null
+    },
+    "multimodal": {
+      "mmmu": null
+    },
+    "agentic_internal": {
+      "codeenv_pass_rate": null,
+      "codeenv_action_validity": null
+    },
+    "reproducibility": {
+      "num_seeds": 0,
+      "ci_check": "pending"
+    }
+  }
+}
