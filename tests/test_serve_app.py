@@ -19,6 +19,7 @@ def test_create_app_routes() -> None:
     paths = {route.path for route in app.routes}
     for path in [
         "/v1/models",
+        "/v1/chat/completions",
         "/v1/core/init",
         "/v1/core/step",
         "/v1/core/plan",

@@ -12,6 +12,7 @@ from serve.runtime.adapters.core import CoreAdapter
 from serve.runtime.audit import RuntimeAuditStore
 from serve.runtime.state.store import StateStore
 from serve.api.v1.models.get import router as models_router
+from serve.api.v1.chat.completions import router as chat_completions_router
 from serve.api.v1.core.init import router as core_init_router
 from serve.api.v1.core.step import router as core_step_router
 from serve.api.v1.core.plan import router as core_plan_router
@@ -38,6 +39,7 @@ def createApp() -> FastAPI:
     app.state.max_consecutive_env_errors = cfg.max_consecutive_env_errors
 
     app.include_router(models_router)
+    app.include_router(chat_completions_router)
     app.include_router(core_init_router)
     app.include_router(core_step_router)
     app.include_router(core_plan_router)

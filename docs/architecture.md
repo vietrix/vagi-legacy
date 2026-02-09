@@ -1,39 +1,68 @@
-# ARCHITECTURE
+# Architecture (Source of Truth)
 
-This document describes the vAGI core model and its minimal training/runtime stack.
+This document is the canonical architecture reference for `vAGI`.
+Claims about capability must point to artifacts under `artifacts/` or `results/`.
 
-## vAGI-core
-- Single causal transformer decoder (pre-norm).
-- Optional observation tokens prepended to text tokens.
-- Multi-head outputs: language logits, policy logits, value, and optional world prediction.
-- Optional vision encoder projects image observations into `obs_dim` vectors before tokenization.
+## Design Layers
 
-## State and memory
-- `RecurrentState` tracks:
-  - `mem`: fast memory slots `(B, M, D)`.
-  - `kv`: per-layer key/value cache (stubbed but typed for future extension).
-  - `timestep`: monotonically increasing integer.
-- `FastMemory` writes from the last hidden state using a gated additive update.
+### 1) Foundation Core (canonical)
+- Package: `core/foundation/`
+- Public classes:
+  - `FoundationConfig`
+  - `FoundationModel`
+  - `FoundationState`
+  - `FoundationPretrainBatch`, `FoundationPostTrainBatch`, `FoundationEvalBatch`
+- Backend:
+  - `core/architecture/modeling_vagi.py` remains the transformer backend.
+  - `core/foundation/config.py` enforces dense-first mode for `vAGI-foundation-v1`.
 
-## Heads
-- `LanguageHead`: token-level distribution over the vocabulary.
-- `PolicyHead`: action logits for discrete action spaces.
-- `ValueHead`: scalar value prediction.
-- `WorldHead`: optional next-observation prediction.
+### 2) Runtime/Agent Layers
+- Primary runtime path:
+  - `core/embodied/` (world-model/agent control)
+  - `serve/app/main.py` + `serve/runtime/adapters/core.py`
+- OpenAI-compatible chat surface:
+  - `POST /v1/chat/completions` is hosted on `serve/app/main.py` router stack.
+- `EmbodiedModel` now instantiates `FoundationModel` as the canonical text core backend.
 
-## Cache
-- `KVCache` in `core/memory.py` stores per-layer keys/values for step-wise decoding.
-- Optional `max_len` truncates cached history for bounded memory usage.
+### 3) Legacy compatibility layers
+- `core/base` and `core/agi` are compatibility namespaces.
+- Deprecation warnings remain active.
+- `serve/api.py` is a compatibility wrapper around `serve.app.main:createApp`.
+- New training/runtime entrypoints should use `core/foundation` and/or `core/embodied`.
 
-## Training loops
-- `scripts/train.py`: minimal supervised language-model training.
-- `scripts/train_policy_bc.py`: behavior cloning on action types.
-- `scripts/train_value.py`: value head regression on returns.
-- `scripts/train_world_model.py`: world model regression on next observations.
+## Foundation Contract
 
-## Inference tuning
-- Batch size can be tuned for throughput in scripts and benchmarks.
-- `scripts/bench_latency.py` supports a `--compile` flag for `torch.compile`.
-- `scripts/tune_inference.py` sweeps batch size and optional KV cache lengths.
+### Input/Output
+- Text input:
+  - `input_ids`: `(B, T)` with `torch.long`
+- Output:
+  - `logits`: `(B, T, vocab_size)`
+  - `state`: cache state for autoregressive continuation
+  - `loss` (optional when labels provided)
+  - `moe_aux_loss` (optional backend auxiliary)
 
-See `README.md` for diagrams.
+### Checkpoint schema (v1)
+- `checkpoint_version`
+- `model_family`
+- `model_id`
+- `training_stage`
+- `tokenizer_sha`
+- `data_manifest_sha`
+- `eval_manifest_sha`
+- `seed`
+- `notes`
+
+Implemented in `core/foundation/checkpoint.py`.
+
+## Multimodal Scope (current)
+- Digital multimodal adapters are in `core/foundation/multimodal.py`.
+- Scope in this phase is digital text/image/document only.
+- Physical robotics/embodied hardware is out-of-scope for proto release.
+
+## Evidence-first policy
+- Architecture claims are valid only when backed by:
+  - executable tests
+  - reproducible benchmark artifacts
+  - explicit seed/config metadata
+- Claim document:
+  - `docs/claims/proto_agi_v1.md`
