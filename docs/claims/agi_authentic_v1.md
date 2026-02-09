@@ -44,3 +44,22 @@ Theo `configs/eval/authentic_v1.yaml`:
    - Chi duoc claim Authentic profile da dat, khong claim AGI+Authentic.
 3. Neu ca hai pass:
    - Duoc cong bo `vAGI AGI + Authentic v1`.
+
+## Governance downgrade matrix
+
+1. `proto_agi_v1=fail`, `authentic_v1=fail`:
+   - Khong duoc claim AGI hay Authentic.
+2. `proto_agi_v1=pass`, `authentic_v1=fail`:
+   - Chi duoc claim AGI profile da dat.
+3. `proto_agi_v1=fail`, `authentic_v1=pass`:
+   - Chi duoc claim Authentic profile da dat.
+4. `proto_agi_v1=pass`, `authentic_v1=pass`, `reproducibility<3 seeds`:
+   - Khong duoc claim AGI+Authentic final; giu status candidate.
+5. Tat ca pass + safety pass:
+   - Promote release `AGI + Authentic v1`.
+
+## Automation references
+
+1. `scripts/benchmark.py --profile authentic_v1 ...`
+2. `scripts/eval/aggregate_agi_authentic.py`
+3. `scripts/eval/run_redteam_authentic.py`

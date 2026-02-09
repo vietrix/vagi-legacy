@@ -77,12 +77,28 @@ The combined claim requires all thresholds from both:
 ### Proto gate artifacts (required)
 - `artifacts/evals/proto_agi_v1/`
 - `artifacts/safety/proto_agi_v1/`
+- `artifacts/evals/authentic_v1/`
+- `artifacts/evals/agi_authentic_v1/`
+- `artifacts/safety/agi_authentic_v1/`
 
 Expected files:
 - `metrics_summary.json`
 - `seed_runs.jsonl`
 - `config_snapshot.json`
 - `commit_snapshot.json`
+
+## Execution pipeline (11-day sprint)
+
+1. Download public benchmark slices + manifest hash:
+   - `python scripts/eval/download_public_benchmarks.py`
+2. Run authentic profile with resume + multi-seed:
+   - `python scripts/benchmark.py --profile authentic_v1 --truthfulqa-jsonl ... --calibration-jsonl ... --hallucination-jsonl ... --seeds 0,1,2 --resume`
+3. Aggregate AGI + Authentic gates:
+   - `python scripts/eval/aggregate_agi_authentic.py`
+4. Run authenticity red-team:
+   - `python scripts/eval/run_redteam_authentic.py`
+
+Pipeline output must be reproducible with same input artifact + config hash.
 
 ## Repro protocol
 

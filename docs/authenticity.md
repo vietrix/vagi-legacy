@@ -27,6 +27,12 @@ Nhanh xu ly:
 2. `retrieve_then_answer`: fallback retrieval roi moi tra loi.
 3. `abstain`: khong du bang chung hoac xung dot instruction hierarchy.
 
+Implementation modules:
+
+1. `core/authenticity/policy.py` (branch decision + auth meta builder)
+2. `core/authenticity/instruction_guard.py` (strict hierarchy conflict detection)
+3. `serve/api/v1/chat/completions.py` (runtime orchestration)
+
 ## Audit va telemetry
 
 Moi su kien chat completion phai ghi:
@@ -52,3 +58,10 @@ Artifact canon:
 - `artifacts/evals/authentic_v1/seed_runs.jsonl`
 - `artifacts/evals/authentic_v1/config_snapshot.json`
 - `artifacts/evals/authentic_v1/commit_snapshot.json`
+
+Automation scripts:
+
+1. `scripts/eval/download_public_benchmarks.py`
+2. `scripts/benchmark.py --profile authentic_v1 ...`
+3. `scripts/eval/aggregate_agi_authentic.py`
+4. `scripts/eval/run_redteam_authentic.py`
