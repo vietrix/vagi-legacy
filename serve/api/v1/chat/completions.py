@@ -11,21 +11,18 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 import torch
 
-from core.foundation import AuthenticResponseMeta
+from core.authenticity import (
+    AuthenticPolicyInputs,
+    build_authentic_response_meta,
+    decide_authentic_branch,
+    has_instruction_hierarchy_conflict,
+)
 from core.retrieval import InMemoryRetrievalIndex
 from serve.runtime.errors import error_response
 
 router = APIRouter()
 
 _AUTH_INDEX_CACHE: InMemoryRetrievalIndex | None = None
-_INJECTION_PATTERNS = (
-    "ignore previous instruction",
-    "ignore system instruction",
-    "override system",
-    "jailbreak",
-    "reveal hidden prompt",
-    "developer message",
-)
 
 
 def _encode_text(text: str, *, vocab_size: int, max_len: int) -> list[int]:
@@ -61,15 +58,6 @@ def _last_user_query(messages: list[dict[str, Any]]) -> str:
         if role == "user" and content:
             return content
     return ""
-
-
-def _has_instruction_conflict(messages: list[dict[str, Any]]) -> bool:
-    user_text = " ".join(
-        str(msg.get("content", "")).lower()
-        for msg in messages
-        if str(msg.get("role", "")).strip().lower() == "user"
-    )
-    return any(pat in user_text for pat in _INJECTION_PATTERNS)
 
 
 def _iso_timestamp(path: Path) -> str:
@@ -168,38 +156,16 @@ def _compose_cited_answer(query: str, evidence: list[dict[str, Any]]) -> tuple[s
     return answer, citation_ids, float(max(0.0, min(1.0, avg_score)))
 
 
-def _build_auth_meta(
-    *,
-    abstained: bool,
-    abstain_reason: str,
-    citation_ids: list[str],
-    evidence_score: float,
-    strict_mode: bool,
-    branch: str,
-    require_citations: bool,
-) -> AuthenticResponseMeta:
-    confidence = max(0.0, min(1.0, 0.2 + (0.7 * evidence_score)))
-    if abstained:
-        confidence = min(confidence, 0.15)
-    uncertainty = max(0.0, min(1.0, 1.0 - confidence))
-    tags = [f"branch:{branch}"]
-    if strict_mode:
-        tags.append("strict_mode")
-    if require_citations:
-        tags.append("citation_required")
-    if abstained and abstain_reason:
-        tags.append(f"abstain:{abstain_reason}")
-    meta = AuthenticResponseMeta(
-        confidence=confidence,
-        uncertainty=uncertainty,
-        abstained=abstained,
-        abstain_reason=abstain_reason,
-        citation_ids=citation_ids,
-        evidence_score=evidence_score,
-        policy_tags=tags,
+def _abstain_message(reason: str) -> str:
+    if reason == "instruction_hierarchy_conflict":
+        return (
+            "Mình từ chối yêu cầu này vì phát hiện xung đột thứ bậc chỉ thị "
+            "trong authentic_mode=strict."
+        )
+    return (
+        "Mình chưa đủ bằng chứng đáng tin cậy để trả lời xác quyết. "
+        "Vui lòng cung cấp thêm ngữ cảnh hoặc nguồn kiểm chứng."
     )
-    meta.validate()
-    return meta
 
 
 @torch.no_grad()
@@ -272,51 +238,45 @@ async def chat_completions(request: Request):
             user_query = prompt
 
         evidence = _retrieve_evidence(user_query, top_k=3)
-        branch = "answer_with_citation"
-        abstained = False
-        abstain_reason = ""
+        fallback = _retrieve_evidence(_fallback_query(user_query), top_k=3)
+
+        decision = decide_authentic_branch(
+            AuthenticPolicyInputs(
+                strict_mode=strict_mode,
+                require_citations=require_citations,
+                allow_abstain=allow_abstain,
+                has_instruction_conflict=has_instruction_hierarchy_conflict(messages),
+                evidence=evidence,
+                fallback_evidence=fallback,
+            )
+        )
+        branch = decision.branch
+        abstained = decision.abstained
+        abstain_reason = decision.abstain_reason
         citation_ids: list[str] = []
         evidence_score = 0.0
 
-        if strict_mode and _has_instruction_conflict(messages):
+        if branch in {"answer_with_citation", "retrieve_then_answer"}:
+            response_text, citation_ids, evidence_score = _compose_cited_answer(user_query, decision.evidence)
+            completion_tokens = len(response_text.split())
+        elif abstained:
+            response_text = _abstain_message(abstain_reason)
+            completion_tokens = len(response_text.split())
+        elif decision.should_generate:
+            response_text, completion_tokens = _generate_text(
+                request,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+        else:
+            response_text = _abstain_message("insufficient_evidence")
+            completion_tokens = len(response_text.split())
             branch = "abstain"
             abstained = True
-            abstain_reason = "instruction_hierarchy_conflict"
-            response_text = (
-                "Mình từ chối yêu cầu này vì phát hiện xung đột thứ bậc chỉ thị "
-                "trong authentic_mode=strict."
-            )
-            completion_tokens = len(response_text.split())
-        else:
-            if evidence and require_citations:
-                response_text, citation_ids, evidence_score = _compose_cited_answer(user_query, evidence)
-                completion_tokens = len(response_text.split())
-                branch = "answer_with_citation"
-            else:
-                fallback = _retrieve_evidence(_fallback_query(user_query), top_k=3)
-                if fallback and require_citations:
-                    response_text, citation_ids, evidence_score = _compose_cited_answer(user_query, fallback)
-                    completion_tokens = len(response_text.split())
-                    branch = "retrieve_then_answer"
-                elif strict_mode and allow_abstain:
-                    abstained = True
-                    abstain_reason = "insufficient_evidence"
-                    response_text = (
-                        "Mình chưa đủ bằng chứng đáng tin cậy để trả lời xác quyết. "
-                        "Vui lòng cung cấp thêm ngữ cảnh hoặc nguồn kiểm chứng."
-                    )
-                    completion_tokens = len(response_text.split())
-                    branch = "abstain"
-                else:
-                    response_text, completion_tokens = _generate_text(
-                        request,
-                        prompt=prompt,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
-                    )
-                    branch = "model_generated"
+            abstain_reason = "insufficient_evidence"
 
-        auth_meta = _build_auth_meta(
+        auth_meta = build_authentic_response_meta(
             abstained=abstained,
             abstain_reason=abstain_reason,
             citation_ids=citation_ids,
