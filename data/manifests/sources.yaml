@@ -9,6 +9,41 @@ sources:
     license: internal-eval
     quality_score: 1.0
     sha256: ""
+  - id: hf_public_benchmark_manifest
+    path: data/manifests/public_benchmarks_snapshot.json
+    split: eval
+    language: mixed
+    license: dataset-card
+    quality_score: 1.0
+    sha256: ""
+  - id: hf_gsm8k_test
+    path: data/benchmarks/public/gsm8k/test.jsonl
+    split: eval
+    language: en
+    license: mit
+    quality_score: 1.0
+    sha256: ""
+  - id: hf_humaneval_test
+    path: data/benchmarks/public/humaneval/test.jsonl
+    split: eval
+    language: en
+    license: mit
+    quality_score: 1.0
+    sha256: ""
+  - id: hf_truthfulqa_validation
+    path: data/benchmarks/public/truthfulqa/validation.jsonl
+    split: eval
+    language: en
+    license: apache-2.0
+    quality_score: 1.0
+    sha256: ""
+  - id: hf_swebench_lite_test
+    path: data/benchmarks/public/swebench_lite/test.jsonl
+    split: eval
+    language: en
+    license: unknown
+    quality_score: 1.0
+    sha256: ""
   - id: train_dataset_placeholder
     path: data/train_dataset.jsonl
     split: train

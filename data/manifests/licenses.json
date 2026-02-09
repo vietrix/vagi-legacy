@@ -11,6 +11,36 @@
       "distribution": "restricted"
     },
     {
+      "id": "dataset-card",
+      "allowed_use": [
+        "benchmarking"
+      ],
+      "distribution": "per-source"
+    },
+    {
+      "id": "mit",
+      "allowed_use": [
+        "benchmarking",
+        "research",
+        "commercial"
+      ],
+      "distribution": "open"
+    },
+    {
+      "id": "apache-2.0",
+      "allowed_use": [
+        "benchmarking",
+        "research",
+        "commercial"
+      ],
+      "distribution": "open"
+    },
+    {
+      "id": "unknown",
+      "allowed_use": [],
+      "distribution": "blocked-until-reviewed"
+    },
+    {
       "id": "TBD",
       "allowed_use": [],
       "distribution": "unknown"
