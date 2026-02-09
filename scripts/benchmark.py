@@ -38,6 +38,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any, Tuple
 import multiprocessing
+from datetime import datetime, timezone
 
 if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -45,6 +46,10 @@ if sys.platform == 'win32':
 import torch
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from scripts.eval_authentic import run_eval as run_authentic_eval
+from scripts.eval_calibration import load_rows as load_calibration_rows
+from scripts.eval_hallucination import load_rows as load_hallucination_rows
 
 # Try importing optional dependencies
 try:
@@ -646,11 +651,99 @@ def print_report(report: BenchmarkReport, verbose: bool = False):
 
 
 # =============================================================================
+# Profile Runner (authentic_v1, resume + multi-seed)
+# =============================================================================
+
+def _parse_seed_list(raw: str) -> list[int]:
+    seeds: list[int] = []
+    for item in str(raw).split(","):
+        item = item.strip()
+        if not item:
+            continue
+        seeds.append(int(item))
+    if not seeds:
+        return [0]
+    return seeds
+
+
+def _read_seed_runs(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            if isinstance(obj, dict):
+                rows.append(obj)
+    return rows
+
+
+def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _run_authentic_profile(args: argparse.Namespace) -> dict[str, Any]:
+    config_path = Path(args.profile_config)
+    out_dir = Path(args.profile_output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    truthful_rows = load_calibration_rows(args.truthfulqa_jsonl)
+    calibration_rows = load_calibration_rows(args.calibration_jsonl)
+    hallucination_rows = load_hallucination_rows(args.hallucination_jsonl)
+
+    seed_runs_path = out_dir / "seed_runs.jsonl"
+    completed = {
+        int(row.get("seed"))
+        for row in _read_seed_runs(seed_runs_path)
+        if row.get("seed") is not None
+    }
+
+    for seed in _parse_seed_list(args.seeds):
+        if args.resume and seed in completed:
+            print(f"[profile] skip seed={seed} (already completed)")
+            continue
+        print(f"[profile] authentic_v1 seed={seed}")
+        summary = run_authentic_eval(
+            config_path=config_path,
+            truthfulqa_rows=truthful_rows,
+            calibration_rows=calibration_rows,
+            hallucination_rows=hallucination_rows,
+            out_dir=out_dir,
+            seed=seed,
+        )
+        _append_jsonl(
+            out_dir / "profile_runs.jsonl",
+            {
+                "seed": int(seed),
+                "status": summary.get("status", "unknown"),
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+
+    summary_path = out_dir / "metrics_summary.json"
+    if summary_path.exists():
+        return json.loads(summary_path.read_text(encoding="utf-8"))
+    return {"profile": "authentic_v1", "status": "pending"}
+
+
+# =============================================================================
 # Main
 # =============================================================================
 
 def main():
     parser = argparse.ArgumentParser(description="Benchmark vAGI on GSM8K, HumanEval, and internal tests")
+    parser.add_argument(
+        "--profile",
+        type=str,
+        choices=["legacy", "authentic_v1"],
+        default="legacy",
+        help="Benchmark profile mode. 'legacy' keeps GSM8K/HumanEval/internal flow.",
+    )
     parser.add_argument("--model", type=str, default="checkpoints/model.pt", help="Path to model")
     parser.add_argument("--benchmark", type=str, choices=["gsm8k", "humaneval", "all", "internal"],
                         default="internal", help="Which benchmark to run")
@@ -659,8 +752,35 @@ def main():
     parser.add_argument("--output", type=str, default="benchmark_results.json", help="Output JSON file")
     parser.add_argument("--verbose", action="store_true", help="Print detailed results")
     parser.add_argument("--timeout", type=float, default=5.0, help="Code execution timeout")
+    parser.add_argument("--profile-config", type=str, default="configs/eval/authentic_v1.yaml")
+    parser.add_argument("--truthfulqa-jsonl", type=str, default="")
+    parser.add_argument("--calibration-jsonl", type=str, default="")
+    parser.add_argument("--hallucination-jsonl", type=str, default="")
+    parser.add_argument("--profile-output-dir", type=str, default="artifacts/evals/authentic_v1")
+    parser.add_argument("--seeds", type=str, default="0,1,2")
+    parser.add_argument("--resume", action="store_true")
 
     args = parser.parse_args()
+
+    if args.profile == "authentic_v1":
+        required = {
+            "truthfulqa-jsonl": args.truthfulqa_jsonl,
+            "calibration-jsonl": args.calibration_jsonl,
+            "hallucination-jsonl": args.hallucination_jsonl,
+        }
+        missing = [name for name, value in required.items() if not str(value).strip()]
+        if missing:
+            raise ValueError(
+                "Missing required arguments for --profile authentic_v1: "
+                + ", ".join(missing)
+            )
+        summary = _run_authentic_profile(args)
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
+        print(f"\nResults saved to: {args.output}")
+        return
 
     # Device setup
     if args.device == "auto":

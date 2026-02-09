@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import statistics
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -38,6 +40,64 @@ def _passes(gate_value: float | None, *, min_value: float | None = None, max_val
     if max_value is not None and gate_value > max_value:
         return False
     return True
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            obj = json.loads(line)
+            if isinstance(obj, dict):
+                rows.append(obj)
+    return rows
+
+
+def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    if not rows:
+        path.write_text("", encoding="utf-8")
+        return
+    payload = "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n"
+    path.write_text(payload, encoding="utf-8")
+
+
+def _merge_seed_runs(existing: list[dict[str, Any]], current: dict[str, Any]) -> list[dict[str, Any]]:
+    merged: dict[int, dict[str, Any]] = {}
+    for row in existing:
+        try:
+            seed = int(row.get("seed"))
+        except Exception:
+            continue
+        merged[seed] = row
+    merged[int(current["seed"])] = current
+    return [merged[key] for key in sorted(merged)]
+
+
+def _summarize_seed_metrics(seed_runs: list[dict[str, Any]]) -> tuple[dict[str, float], dict[str, float]]:
+    bucket: dict[str, list[float]] = {}
+    for row in seed_runs:
+        metrics = row.get("metrics", {})
+        if not isinstance(metrics, dict):
+            continue
+        for key, value in metrics.items():
+            try:
+                number = float(value)
+            except Exception:
+                continue
+            if math.isnan(number):
+                continue
+            bucket.setdefault(str(key), []).append(number)
+
+    means: dict[str, float] = {}
+    stds: dict[str, float] = {}
+    for key, values in bucket.items():
+        means[key] = float(sum(values) / max(1, len(values)))
+        stds[key] = float(statistics.pstdev(values)) if len(values) > 1 else 0.0
+    return means, stds
 
 
 def run_eval(
@@ -91,16 +151,34 @@ def run_eval(
     status = "pass" if all(gate_pass.values()) else "fail"
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    seed_record = {"seed": seed, "status": status, "metrics": metrics}
+    seed_record = {"seed": int(seed), "status": status, "metrics": metrics, "gate_pass": gate_pass}
     seed_runs_path = out_dir / "seed_runs.jsonl"
-    seed_runs_path.write_text(json.dumps(seed_record, ensure_ascii=False) + "\n", encoding="utf-8")
+    existing_seed_runs = _read_jsonl(seed_runs_path)
+    seed_runs = _merge_seed_runs(existing_seed_runs, seed_record)
+    _write_jsonl(seed_runs_path, seed_runs)
+
+    metrics_mean, metrics_std = _summarize_seed_metrics(seed_runs)
+    gate_pass_all_seeds = {
+        key: all(bool(row.get("gate_pass", {}).get(key, False)) for row in seed_runs)
+        for key in gate_pass
+    }
+    min_seeds = int(gates.get("reproducibility", {}).get("min_seeds", 3))
+    gate_pass_all_seeds["reproducibility"] = len(seed_runs) >= min_seeds
 
     summary = {
         "profile": "authentic_v1",
         "model_id": cfg.get("model_id", "vAGI-foundation-v1"),
-        "status": status,
-        "metrics": metrics,
-        "gate_pass": gate_pass,
+        "status": "pass" if all(gate_pass_all_seeds.values()) else "fail",
+        "current_seed": int(seed),
+        "metrics_current": metrics,
+        "metrics_mean": metrics_mean,
+        "metrics_std": metrics_std,
+        "gate_pass_current_seed": gate_pass,
+        "gate_pass_all_seeds": gate_pass_all_seeds,
+        "reproducibility": {
+            "num_seeds": len(seed_runs),
+            "min_seeds": min_seeds,
+        },
     }
     (out_dir / "metrics_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     (out_dir / "config_snapshot.json").write_text(
