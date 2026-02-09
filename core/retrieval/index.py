@@ -18,12 +18,47 @@ class RetrievedChunk:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class RetrievalMetadata:
+    """Required provenance metadata for authenticity-aware retrieval."""
+
+    source_id: str
+    source_url: str
+    license: str
+    sha256: str
+    timestamp: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {
+            "source_id": self.source_id,
+            "source_url": self.source_url,
+            "license": self.license,
+            "sha256": self.sha256,
+            "timestamp": self.timestamp,
+        }
+
+    @classmethod
+    def from_any(cls, payload: dict[str, Any] | "RetrievalMetadata") -> "RetrievalMetadata":
+        if isinstance(payload, RetrievalMetadata):
+            return payload
+        if not isinstance(payload, dict):
+            raise TypeError("metadata must be dict or RetrievalMetadata")
+        required = ("source_id", "source_url", "license", "sha256", "timestamp")
+        values: dict[str, str] = {}
+        for key in required:
+            value = payload.get(key)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"metadata.{key} must be a non-empty string")
+            values[key] = value.strip()
+        return cls(**values)
+
+
 @dataclass
 class _DocRecord:
     chunk_id: str
     text: str
     tokens: set[str]
-    metadata: dict[str, Any]
+    metadata: RetrievalMetadata
 
 
 class InMemoryRetrievalIndex:
@@ -38,21 +73,35 @@ class InMemoryRetrievalIndex:
     def clear(self) -> None:
         self._records.clear()
 
-    def add_document(self, chunk_id: str, text: str, metadata: dict[str, Any] | None = None) -> None:
+    def add_document(
+        self,
+        chunk_id: str,
+        text: str,
+        metadata: dict[str, Any] | RetrievalMetadata | None = None,
+    ) -> None:
         if not chunk_id:
             raise ValueError("chunk_id must be non-empty")
         if not text:
             raise ValueError("text must be non-empty")
+        if metadata is None:
+            raise ValueError(
+                "metadata is required and must include: "
+                "source_id, source_url, license, sha256, timestamp"
+            )
+        meta = RetrievalMetadata.from_any(metadata)
         self._records.append(
             _DocRecord(
                 chunk_id=chunk_id,
                 text=text,
                 tokens=_tokenize(text),
-                metadata=dict(metadata or {}),
+                metadata=meta,
             )
         )
 
-    def add_documents(self, docs: Iterable[tuple[str, str, dict[str, Any] | None]]) -> None:
+    def add_documents(
+        self,
+        docs: Iterable[tuple[str, str, dict[str, Any] | RetrievalMetadata | None]],
+    ) -> None:
         for chunk_id, text, metadata in docs:
             self.add_document(chunk_id, text, metadata)
 
@@ -76,7 +125,7 @@ class InMemoryRetrievalIndex:
                     chunk_id=rec.chunk_id,
                     text=rec.text,
                     score=score,
-                    metadata=dict(rec.metadata),
+                    metadata=rec.metadata.as_dict(),
                 )
             )
         scored.sort(key=lambda x: x.score, reverse=True)

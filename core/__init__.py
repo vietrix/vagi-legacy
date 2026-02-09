@@ -45,6 +45,8 @@ from .embodied import (
 )
 
 from .foundation import (
+    AuthenticEvalBatch,
+    AuthenticResponseMeta,
     FoundationConfig,
     FoundationEvalBatch,
     FoundationModel,
@@ -117,6 +119,8 @@ __all__ = [
     "FoundationPretrainBatch",
     "FoundationPostTrainBatch",
     "FoundationEvalBatch",
+    "AuthenticResponseMeta",
+    "AuthenticEvalBatch",
     # Legacy v1 API
     "VAGIConfig",
     "VAGICore",

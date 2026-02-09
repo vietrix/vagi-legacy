@@ -22,6 +22,10 @@ Claims about capability must point to artifacts under `artifacts/` or `results/`
   - `serve/app/main.py` + `serve/runtime/adapters/core.py`
 - OpenAI-compatible chat surface:
   - `POST /v1/chat/completions` is hosted on `serve/app/main.py` router stack.
+- Authenticity layer on chat surface:
+  - strict policy with citation/retrieval/abstain branches
+  - output extension `vagi_auth` for confidence/uncertainty/citations
+  - runtime audit events `chat_completion` include authenticity telemetry
 - `EmbodiedModel` now instantiates `FoundationModel` as the canonical text core backend.
 
 ### 3) Legacy compatibility layers

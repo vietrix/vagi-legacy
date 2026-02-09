@@ -79,3 +79,23 @@ def test_runtime_audit_store_time_window_filters() -> None:
     assert len(only_recent) >= 2
     replay_recent = store.replay_lines(since=second_ts)
     assert len(replay_recent) >= 2
+
+
+def test_runtime_audit_store_chat_completion_line_format() -> None:
+    store = RuntimeAuditStore(max_records=10)
+    store.append(
+        {
+            "type": "chat_completion",
+            "requestId": "chatcmpl-123",
+            "authenticMode": "strict",
+            "branch": "answer_with_citation",
+            "abstained": False,
+            "confidence": 0.82,
+            "uncertainty": 0.18,
+            "citationIds": ["a", "b"],
+        }
+    )
+    lines = store.replay_lines(limit=1)
+    assert len(lines) == 1
+    assert "chat_completion" in lines[0]
+    assert "citations=2" in lines[0]

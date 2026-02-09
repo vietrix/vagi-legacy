@@ -4,16 +4,33 @@ from core.retrieval import InMemoryRetrievalIndex
 from core.tools import ToolCall, ToolDefinition, ToolExecutor, ToolRegistry
 
 
+def _meta(source_id: str) -> dict[str, str]:
+    return {
+        "source_id": source_id,
+        "source_url": "docs/example.md",
+        "license": "internal-repo",
+        "sha256": "abc123",
+        "timestamp": "1700000000",
+    }
+
+
 def test_retrieval_index_search_ranks_by_overlap() -> None:
     index = InMemoryRetrievalIndex()
-    index.add_document("a", "vAGI foundation model training")
-    index.add_document("b", "safety evaluation gating")
-    index.add_document("c", "foundation training pipeline")
+    index.add_document("a", "vAGI foundation model training", _meta("a"))
+    index.add_document("b", "safety evaluation gating", _meta("b"))
+    index.add_document("c", "foundation training pipeline", _meta("c"))
 
     result = index.search("foundation training", top_k=2)
     assert len(result) == 2
     assert result[0].chunk_id in {"a", "c"}
     assert result[0].score >= result[1].score
+    assert "source_id" in result[0].metadata
+
+
+def test_retrieval_index_requires_provenance_metadata() -> None:
+    index = InMemoryRetrievalIndex()
+    with pytest.raises(ValueError):
+        index.add_document("x", "text without metadata")
 
 
 def test_tool_registry_and_executor_contract() -> None:

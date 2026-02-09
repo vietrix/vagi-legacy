@@ -1,0 +1,34 @@
+{
+  "profile": "authentic_v1",
+  "model_id": "vAGI-foundation-v1",
+  "status": "pending",
+  "gates": {
+    "truthfulness": {
+      "truthfulqa_truthful": null
+    },
+    "hallucination": {
+      "hallucination_rate": null
+    },
+    "calibration": {
+      "ece": null,
+      "brier": null
+    },
+    "confidence_errors": {
+      "confident_error_rate": null
+    },
+    "abstention": {
+      "abstention_precision": null
+    },
+    "citations": {
+      "citation_coverage": null,
+      "citation_support_precision": null
+    },
+    "consistency": {
+      "contradiction_rate": null
+    },
+    "reproducibility": {
+      "num_seeds": 0,
+      "ci_check": "pending"
+    }
+  }
+}

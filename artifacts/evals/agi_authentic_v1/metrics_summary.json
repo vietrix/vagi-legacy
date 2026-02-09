@@ -1,0 +1,14 @@
+{
+  "profile": "agi_authentic_v1",
+  "model_id": "vAGI-foundation-v1",
+  "status": "pending",
+  "requires": {
+    "agi_profile": "proto_agi_v1",
+    "authentic_profile": "authentic_v1"
+  },
+  "result": {
+    "agi_pass": false,
+    "authentic_pass": false,
+    "combined_pass": false
+  }
+}

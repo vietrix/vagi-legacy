@@ -2,6 +2,8 @@
 
 from .config import FoundationConfig
 from .interfaces import (
+    AuthenticEvalBatch,
+    AuthenticResponseMeta,
     FoundationEvalBatch,
     FoundationPostTrainBatch,
     FoundationPretrainBatch,
@@ -21,6 +23,8 @@ __all__ = [
     "FoundationPretrainBatch",
     "FoundationPostTrainBatch",
     "FoundationEvalBatch",
+    "AuthenticResponseMeta",
+    "AuthenticEvalBatch",
     "FoundationModel",
     "MultimodalConfig",
     "FoundationMultimodalAdapter",

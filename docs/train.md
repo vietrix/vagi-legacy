@@ -73,3 +73,14 @@ Saved/loaded via `core/foundation/checkpoint.py`.
 
 If any claim gate metric is missing or below threshold, do not label the model as proto-AGI.
 Claim gate definitions are in `docs/claims/proto_agi_v1.md`.
+
+## Authentic evaluation workflow
+
+Authentic Intelligence profile runners:
+- `scripts/eval_calibration.py`
+- `scripts/eval_hallucination.py`
+- `scripts/eval_authentic.py`
+
+Configs:
+- `configs/eval/authentic_v1.yaml`
+- `configs/eval/agi_authentic_v1.yaml`
