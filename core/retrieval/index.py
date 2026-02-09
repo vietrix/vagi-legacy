@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 from typing import Any, Iterable
+
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _tokenize(text: str) -> set[str]:
@@ -50,6 +53,12 @@ class RetrievalMetadata:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"metadata.{key} must be a non-empty string")
             values[key] = value.strip()
+        if not _SHA256_RE.match(values["sha256"].lower()):
+            raise ValueError("metadata.sha256 must be a 64-character hex digest")
+        # Accept unix epoch seconds or non-empty ISO-like timestamps.
+        ts = values["timestamp"]
+        if not (ts.isdigit() or "T" in ts):
+            raise ValueError("metadata.timestamp must be unix seconds or ISO timestamp")
         return cls(**values)
 
 

@@ -90,8 +90,10 @@ def test_runtime_audit_store_chat_completion_line_format() -> None:
             "authenticMode": "strict",
             "branch": "answer_with_citation",
             "abstained": False,
+            "abstainReason": "",
             "confidence": 0.82,
             "uncertainty": 0.18,
+            "evidenceScore": 0.73,
             "citationIds": ["a", "b"],
         }
     )
@@ -99,3 +101,4 @@ def test_runtime_audit_store_chat_completion_line_format() -> None:
     assert len(lines) == 1
     assert "chat_completion" in lines[0]
     assert "citations=2" in lines[0]
+    assert "evidence_score=0.73" in lines[0]

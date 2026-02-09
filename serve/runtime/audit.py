@@ -165,13 +165,17 @@ class RuntimeAuditStore:
                 mode = item.get("authenticMode")
                 branch = item.get("branch")
                 abstained = item.get("abstained")
+                abstain_reason = item.get("abstainReason")
                 conf = item.get("confidence")
                 unc = item.get("uncertainty")
+                evidence_score = item.get("evidenceScore")
                 cite_ids = item.get("citationIds") or []
                 lines.append(
                     "chat_completion "
                     f"req={req_id} mode={mode} branch={branch} abstained={abstained} "
-                    f"confidence={conf} uncertainty={unc} citations={len(cite_ids)}"
+                    f"abstain_reason={abstain_reason} "
+                    f"confidence={conf} uncertainty={unc} evidence_score={evidence_score} "
+                    f"citations={len(cite_ids)}"
                 )
             else:
                 lines.append(f"{event_type} state={state_id}")

@@ -9,7 +9,7 @@ def _meta(source_id: str) -> dict[str, str]:
         "source_id": source_id,
         "source_url": "docs/example.md",
         "license": "internal-repo",
-        "sha256": "abc123",
+        "sha256": "a" * 64,
         "timestamp": "1700000000",
     }
 
@@ -31,6 +31,18 @@ def test_retrieval_index_requires_provenance_metadata() -> None:
     index = InMemoryRetrievalIndex()
     with pytest.raises(ValueError):
         index.add_document("x", "text without metadata")
+    with pytest.raises(ValueError):
+        index.add_document(
+            "y",
+            "text with invalid sha",
+            {
+                "source_id": "y",
+                "source_url": "docs/example.md",
+                "license": "internal-repo",
+                "sha256": "bad",
+                "timestamp": "1700000000",
+            },
+        )
 
 
 def test_tool_registry_and_executor_contract() -> None:
