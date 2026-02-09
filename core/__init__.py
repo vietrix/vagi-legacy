@@ -44,6 +44,15 @@ from .embodied import (
     TransitionBatch,
 )
 
+from .foundation import (
+    FoundationConfig,
+    FoundationEvalBatch,
+    FoundationModel,
+    FoundationPostTrainBatch,
+    FoundationPretrainBatch,
+    FoundationState,
+)
+
 from .base import (
     VAGIConfig,
     VAGICore,
@@ -101,6 +110,13 @@ __all__ = [
     "TrainingConfig",
     "TransitionBatch",
     "ActionBatch",
+    # Foundation core API
+    "FoundationConfig",
+    "FoundationState",
+    "FoundationModel",
+    "FoundationPretrainBatch",
+    "FoundationPostTrainBatch",
+    "FoundationEvalBatch",
     # Legacy v1 API
     "VAGIConfig",
     "VAGICore",

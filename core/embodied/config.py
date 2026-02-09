@@ -75,6 +75,8 @@ class TrainingConfig:
 class EmbodiedConfig:
     """Top-level config for `EmbodiedModel`."""
 
+    foundation_model_id: str = "vAGI-foundation-v1"
+    dense_first: bool = True
     v2: VAGIv2Config = field(default_factory=_default_v2_config)
 
     obs_dim: int = 64
@@ -109,6 +111,8 @@ class EmbodiedConfig:
     )
 
     def __post_init__(self) -> None:
+        if not self.foundation_model_id:
+            raise ValueError("foundation_model_id must be non-empty")
         if self.obs_dim <= 0:
             raise ValueError("obs_dim must be > 0")
         if self.action_type_dim <= 0:

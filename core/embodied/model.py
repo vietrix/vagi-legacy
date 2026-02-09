@@ -9,7 +9,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from ..architecture.modeling_vagi import VAGIModel
+from ..foundation import FoundationConfig, FoundationModel
 from .config import EmbodiedConfig, PlannerConfig
 from .dsl import ConstrainedActionDecoder
 from .heads import EmbodiedHeads
@@ -23,10 +23,17 @@ class EmbodiedModel(nn.Module):
     def __init__(self, cfg: EmbodiedConfig) -> None:
         super().__init__()
         self.cfg = cfg
-        self.backbone = VAGIModel(cfg.v2)
-        self.lm_head = nn.Linear(cfg.v2.hidden_size, cfg.v2.vocab_size, bias=False)
-        if cfg.v2.tie_word_embeddings:
-            self.lm_head.weight = self.backbone.embed_tokens.weight
+        self.foundation_cfg = FoundationConfig.from_v2(
+            cfg.v2,
+            model_id=cfg.foundation_model_id,
+            model_family="vAGI",
+            dense_first=cfg.dense_first,
+            enable_multimodal=False,
+        )
+        self.foundation = FoundationModel(self.foundation_cfg)
+        # Backward-compat alias for existing embodied internals/tests.
+        self.backbone = self.foundation.backbone
+        self.lm_head = self.foundation.lm_head
 
         hidden_size = cfg.v2.hidden_size
         self.obs_encoder = nn.Sequential(
